@@ -6,7 +6,7 @@ description: "整理 12 道适合 DevOps 实习面试准备阶段练习的 Shell
 image: ''
 tags: ["DevOps", "Shell", "Bash", "Linux", "面试", "练习题"]
 category: "DevOps 自动化与工程实践"
-draft: false
+draft: true
 lang: 'zh_CN'
 ---
 

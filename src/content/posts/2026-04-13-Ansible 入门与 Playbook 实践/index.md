@@ -6,7 +6,7 @@ description: "面向新手介绍 Ansible 的用途、inventory、ad-hoc 命令�
 image: ''
 tags: ["Ansible", "DevOps", "Linux", "自动化", "运维", "新手教程"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

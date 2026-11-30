@@ -6,7 +6,7 @@ description: "在 kind 集群中通过 Helm 部署 kube-prometheus-stack，配�
 image: ''
 tags: ["kind", "Kubernetes", "Helm", "kube-prometheus-stack", "Prometheus", "Grafana", "Alertmanager"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

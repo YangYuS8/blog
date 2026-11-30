@@ -74,6 +74,11 @@ export const navBarConfig: NavBarConfig = {
 		LinkPreset.Archive,
 		LinkPreset.About,
 		{
+			name: "主站",
+			url: "https://yangyus8.top/",
+			external: true,
+		},
+		{
 			name: "GitHub",
 			url: "https://github.com/YangYuS8", // 内部链接不应包含 base path，系统会自动补全
 			external: true, // 显示外部链接图标，并在新标签页打开
@@ -102,6 +107,11 @@ export const profileConfig: ProfileConfig = {
 			name: "GitHub",
 			icon: "fa6-brands:github",
 			url: "https://github.com/YangYuS8",
+		},
+		{
+			name: "X",
+			icon: "fa6-brands:x-twitter",
+			url: "https://x.com/YangYuS8",
 		},
 		{
 			name: "Reddit",

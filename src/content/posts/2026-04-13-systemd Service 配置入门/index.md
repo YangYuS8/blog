@@ -6,7 +6,7 @@ description: "面向新手介绍 systemd service 文件结构、Unit/Service/Ins
 image: ''
 tags: ["systemd", "Linux", "服务管理", "运维", "新手教程"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

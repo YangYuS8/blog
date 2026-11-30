@@ -6,7 +6,7 @@ description: "面向 Kubernetes 新手介绍 Helm 的用途、Chart/release/valu
 image: ''
 tags: ["Helm", "Kubernetes", "k3s", "DevOps", "新手教程"]
 category: "云原生与容器"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

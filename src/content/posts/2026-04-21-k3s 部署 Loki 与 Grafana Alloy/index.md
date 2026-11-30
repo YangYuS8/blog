@@ -10,40 +10,13 @@ draft: false
 lang: 'zh_CN'
 ---
 
-这次直接按 `k3s` 实战来讲 Loki，不再绕概念。
-
-目标很明确：
-
-- 在单机 `k3s` 里部署 `Loki`
-- 用官方当前更推荐的 `Grafana Alloy` 做日志采集
-- 把 Pod 日志送进 Loki
-- 最后在 `Grafana` 里查到日志
-
-这篇用的是目前更贴近官方文档的思路，而不是继续用已经逐步退出主线的 `Promtail`。
+这次在单机 `k3s` 里部署 Loki，用 Grafana Alloy 采集 Pod 日志。验收时打开 Grafana 的 Explore，确认能查到实际的日志内容。
 
 ## 一、选择 Grafana Alloy
-这里先把路线定清楚。
 
-过去提到 Loki，很多教程都会直接写：
-
-- Loki
-- Promtail
-- Grafana
-
-这条路以前没问题，但现在如果按更接近官方当前推荐的方向走，应该优先看：
-
-- **Loki** 作为日志后端
-- **Grafana Alloy** 作为采集代理
-- **Grafana** 作为查询界面
-
-原因很简单：
-
-> **Promtail 已经不再是后续重点发展的采集路线，新的采集能力主要往 Grafana Alloy 上收。**
-
-所以这次我直接按 Alloy 来做，不再沿用旧教程思路。
+旧教程常用 Promtail。按当时的 Grafana 官方路线，新的采集能力主要集中在 Alloy，所以这里选用 Alloy。
 
 ## 二、最小部署结构
-这次结构很简单：
 
 ```text
 Pod 日志
@@ -115,7 +88,7 @@ helm show values grafana/loki > loki-default-values.yaml
 helm show values grafana/alloy > alloy-default-values.yaml
 ```
 
-这个动作很值，因为后面要改配置时，不至于完全盲写。
+修改配置时，可以对照这两份默认 values 查参数。
 
 ## 五、先部署 Loki
 
@@ -310,9 +283,7 @@ kubectl get pods -n logging
 
 ## 七、确认日志确实进入 Loki
 
-不要只停在“Pod 是 Running”。
-
-这一步一定要验证。
+Pod 显示 Running 后，还要确认 Alloy 能把日志推给 Loki。
 
 ### 1. 查看 Alloy 日志
 
@@ -337,11 +308,7 @@ kubectl create deployment logtest --image=busybox -- sleep 3600
 kubectl exec deploy/logtest -- sh -c 'while true; do echo "hello from logtest"; sleep 5; done' &
 ```
 
-如果你不想这么折腾，也可以直接看现有应用的日志采集情况。
-
-重点是：
-
-> **要让 Loki 有东西可查。**
+也可以用已有应用产生的日志做下面的查询。
 
 ## 八、在 Grafana 里接入 Loki
 
@@ -375,11 +342,7 @@ http://loki.logging.svc.cluster.local:3100
 
 ## 九、在 Grafana 里查日志
 
-这一步才是这次部署真正的验收。
-
-进入 Grafana 的 Explore 页面，选择 Loki 数据源。
-
-最先可以试的查询思路是：
+在 Grafana 的 Explore 中选中 Loki 数据源，按下面的标签查询。
 
 ### 按 namespace 查
 
@@ -452,27 +415,11 @@ http://loki.logging.svc.cluster.local:3100
 - Alloy 有没有报错
 - 业务日志到底有没有产生
 
-## 十二、这次实战的最小成功标准
-
-这次我会把“成功”定义得很明确：
+## 十二、验收清单
 
 - Loki Running
 - Alloy Running
 - Grafana 数据源正常
 - Explore 页面能查到真实 Pod 日志
 
-只要这四条都成立，这次 Loki 路线就算真正跑通。
-
-## 总结
-如果目标是单机 `k3s` 学习环境，我会更推荐把 Loki 这条路线理解成：
-
-> **先用 Loki 做后端，用 Alloy 做采集，用 Grafana 做查询，先把一条最小可用日志链路跑通。**
-
-这条链路一旦通了，后面再继续补：
-
-- 更复杂的标签设计
-- 更多日志来源
-- retention 策略
-- 更完整的 Grafana 仪表盘
-
-都会顺很多。
+确认能查到 Pod 日志后，再按需调整标签、接入更多日志来源，或配置 retention 策略和 Grafana 仪表盘。

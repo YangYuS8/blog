@@ -6,7 +6,7 @@ description: "记录 GitHub SSH 密钥配置流程：检查现有密钥、生成
 image: ''
 tags: ["Git", "GitHub", "SSH", "Linux", "新手教程"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

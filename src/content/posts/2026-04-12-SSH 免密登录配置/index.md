@@ -6,7 +6,7 @@ description: "记录 SSH 免密登录的基础配置流程：检查密钥、生�
 image: ''
 tags: ["SSH", "Linux", "服务器", "安全", "运维", "新手教程"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

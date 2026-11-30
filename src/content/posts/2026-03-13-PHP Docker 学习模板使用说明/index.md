@@ -6,7 +6,7 @@ description: "介绍 study-php 模板仓库的使用方式：LAMP 与 LNMP 两�
 image: ''
 tags: ["PHP", "Docker", "Docker Compose", "LAMP", "LNMP", "新手教程"]
 category: "云原生与容器"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 最近我把自己平时用来起 PHP 学习环境的东西整理了一下，做成了一个模板仓库：`study-php`。
