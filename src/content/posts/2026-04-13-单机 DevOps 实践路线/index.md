@@ -6,7 +6,7 @@ description: "记录在一台服务器上完成 DevOps 实践任务的路线：S
 image: ''
 tags: ["Ansible", "Terraform", "k3s", "Prometheus", "Grafana", "ELK", "实战记录"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

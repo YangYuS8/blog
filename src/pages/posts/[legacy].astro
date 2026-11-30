@@ -1,0 +1,17 @@
+---
+import { getPostPublicSlug, getSortedPosts } from "@utils/content-utils";
+import { legacyPostSlugRedirects } from "@utils/legacy-post-slugs";
+import { getPostUrlBySlug } from "@utils/url-utils";
+
+export async function getStaticPaths() {
+	const slugs = new Set((await getSortedPosts()).map(getPostPublicSlug));
+	return Object.entries(legacyPostSlugRedirects)
+		.filter(([legacy, slug]) => slugs.has(slug) && !slugs.has(legacy))
+		.map(([legacy, slug]) => ({
+			params: { legacy },
+			props: { destination: getPostUrlBySlug(slug) },
+		}));
+}
+
+return Astro.redirect(Astro.props.destination, 301);
+---

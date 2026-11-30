@@ -10,9 +10,7 @@ draft: false
 lang: 'zh_CN'
 ---
 
-这篇文章是我学习 Kubernetes 的第一课总结。和“只会背概念”不同，这次我直接在自己的电脑上动手，把一个本地 K8s 集群从 0 跑起来，然后真的踩了一轮坑：镜像拉取失败、Service 端口映射错误、滚动更新卡住，最后再把故障版本回滚回去。
-
-我的目标不是先把所有概念背熟，而是先建立一条最基本的实战链路：**建集群 → 部署应用 → 暴露服务 → 排障 → 扩容 → 更新 → 回滚**。
+我在 EndeavourOS 上用 kind 建了本地集群，练习部署、暴露和扩容 nginx。中途遇到镜像拉取超时和 Service 端口映射错误，最后还试了一次滚动更新失败后的回滚。
 
 ## 环境
 这次实验环境就是我自己的日常开发机：
@@ -74,8 +72,6 @@ Service 负责给一组 Pod 提供一个稳定入口。Pod 的 IP 不是固定�
 - Docker daemon 在正常运行
 - 但 `kind` 和 `kubectl` 没装
 
-这个检查很值，因为它让我先把问题边界划清楚。K8s 的很多问题，根本不一定是 Kubernetes 自身的问题。如果宿主机的容器环境就没准备好，后面的现象会非常乱。
-
 ## 第二步：安装 kubectl 和 kind，创建本地集群
 
 安装完 `kubectl` 和 `kind` 之后，我创建了第一个集群：
@@ -86,7 +82,7 @@ kubectl cluster-info --context kind-lab
 kubectl get nodes
 ```
 
-看到节点 `Ready` 的那一刻，Kubernetes 对我来说就不再只是抽象名词，而是变成了一个真的能在本地操作和观察的系统。
+`kubectl get nodes` 显示节点已是 `Ready`，接下来就可以部署 nginx。
 
 ## 第三步：部署第一个应用，第一次遇到 ErrImagePull
 
@@ -124,7 +120,7 @@ kubectl describe pod <pod-name>
 - 拉取 `docker.io/library/nginx:latest` 超时
 - 访问 Docker Hub 的认证和镜像服务失败
 
-这一步非常重要，因为它说明：
+从 Pod 事件能看出：
 
 - 调度已经成功
 - Deployment 逻辑没有明显问题
@@ -217,7 +213,7 @@ kubectl port-forward svc/nginx 8080:80
 
 修正后，页面可以正常打开。
 
-这一步给了我一个非常重要的排障方法：
+下次页面打不开时，可以按这两个结果缩小范围：
 
 - **Pod 能通，Service 不通**：优先查 selector 和 targetPort
 - **Pod 也不通**：优先查容器本身有没有正常监听、应用有没有真正启动
@@ -286,9 +282,9 @@ kubectl get pods -o wide
 
 回滚成功后，Deployment 恢复到了之前可用的 nginx 版本，最终重新回到了 3 个 Running Pod 的状态。
 
-## 这一课我真正学到的，不只是命令
+## 命令与排障笔记
 
-如果只看命令，今天我学到的是这些：
+这次用到的 kubectl 命令：
 
 ```bash
 kubectl create deployment
@@ -305,9 +301,7 @@ kubectl rollout history
 kubectl rollout undo
 ```
 
-但如果只记命令，这一课其实学得不算完整。
 
-我觉得今天最重要的收获，是下面这几条理解：
 
 ### 1. Deployment 成功，不代表业务已经成功运行
 它只代表我把“期望状态”交给了 K8s，真正能否跑起来还要看 Pod 的后续状态。
@@ -323,9 +317,3 @@ kubectl rollout undo
 
 ### 4. Deployment 管的是目标状态，不是某个具体 Pod
 我更新和回滚的对象始终是 Deployment，而不是手工去修某个 Pod。这也让我开始理解 Kubernetes 的声明式思路。
-
-## 用一句话总结第一课
-
-如果要用一句话总结今天这节课，我会写成：
-
-**Kubernetes 的核心不是“把容器跑起来”，而是用声明式的方式管理一组可替换的 Pod，并通过稳定入口、滚动更新和回滚机制，让服务能够持续可用。**

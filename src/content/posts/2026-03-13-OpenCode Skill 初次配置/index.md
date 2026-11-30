@@ -10,11 +10,7 @@ draft: false
 lang: 'zh_CN'
 ---
 
-这两天我第一次认真去看 OpenCode 里的 `skill` 到底是怎么回事。
-
-之前我对这东西一直是模模糊糊的印象，知道它大概是“给 agent 补一层额外能力”，但具体怎么装、和普通提示词有什么区别、哪些仓库才是值得装的，我其实都没真正理清楚。
-
-这次刚好借着在 CachyOS 上折腾 OpenCode，我把几个相关仓库和文档都顺手看了一遍。最后的结论倒没有想象中复杂：先别急着把一堆 skill 往里塞，先搞清楚谁是安装器，谁是技能内容，再选一个最适合日常使用的起点就行。
+我在 CachyOS 上第一次给 OpenCode 配 skill，先弄清了两个容易混淆的仓库：`vercel-labs/skills` 负责安装，`obra/superpowers` 提供我想用的技能。
 
 后面我又顺手把浏览器能力也接进来了：一篇写的是 [给 OpenCode 接上 Playwright MCP 之后，我为什么又拆成了轻量版和调试版](/posts/20260316-01/)，另一篇写的是 [在 CachyOS 上给 OpenCode 接 Playwright CLI：为什么我又手动搬了一次 skill](/posts/20260316-02/)。如果你是从这篇开始看的，可以把它们当成后续折腾记录接着读。
 
@@ -40,13 +36,9 @@ lang: 'zh_CN'
 npx skills add vercel-labs/agent-skills
 ```
 
-所以如果只看名字，很容易把它理解偏。它不是“技能包本体”，而是“把技能包装进 agent”的那一层。
+## OpenCode 从哪里读取 skill
 
-## 接着我去看了 OpenCode 自己的 skills 文档
-
-我后来又专门看了 OpenCode 官方文档里关于 skills 的部分，主要是想确认一件事：OpenCode 自己到底认哪些目录。
-
-它会在这些位置查找 `SKILL.md`：
+OpenCode 文档列出了查找 `SKILL.md` 的目录：
 
 - `~/.config/opencode/skills/<name>/SKILL.md`
 - `.opencode/skills/<name>/SKILL.md`
@@ -65,11 +57,8 @@ npx skills add vercel-labs/agent-skills
 
 Linux 上这套很自然，后面更新也轻松。
 
-## 我本机环境其实已经够了
+## 本机环境
 
-真正决定动手之前，我顺手确认了一下环境。
-
-当时的状态大概是这样：
 
 - `opencode 1.2.25`
 - `node 24.14.0`
@@ -79,13 +68,9 @@ Linux 上这套很自然，后面更新也轻松。
 
 另外，`~/.config/opencode/` 已经存在，但里面还没有 `plugins/` 和 `skills/` 目录。
 
-也就是说，前置条件其实已经齐了，剩下的问题只剩一个：到底先装什么。
+## 用安装器挑选 skill
 
-## 如果只是想先把 skill 跑起来，其实很简单
-
-如果目标只是先摸清这套生态，最小可用路线其实并不复杂。
-
-先看有哪些可用 skill：
+先列出仓库里可用的 skill：
 
 ```bash
 npx skills add vercel-labs/agent-skills --list
@@ -214,11 +199,9 @@ ln -s ~/.config/opencode/superpowers/skills ~/.config/opencode/skills/superpower
 git -C ~/.config/opencode/superpowers pull
 ```
 
-## 我会怎么验证它到底有没有装对
+## 验证安装
 
-我现在越来越喜欢把验证步骤写得很明确，因为这种事情最怕的不是失败，而是“看起来像成功了，但其实自己心里没底”。
-
-第一步，先确认两个链接在不在：
+第一步，检查两个符号链接：
 
 ```bash
 ls -l ~/.config/opencode/plugins/superpowers.js
@@ -256,9 +239,3 @@ ls -l ~/.config/opencode/skills/superpowers
 
 - 补一个自己的本地 skill，比如 `project-conventions`
 - 等真的遇到长任务，再考虑加 `planning-with-files`
-
-这样至少不会在一开始就把系统堆得太满。
-
-回头看，我现在对 skill 这件事的态度反而简单了很多：先搞清楚边界，再做最小可用接入，有明确痛点的时候再继续加复杂度。
-
-对我来说，第一次接触 OpenCode skill，先从 `superpowers` 开始，刚刚好。

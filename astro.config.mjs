@@ -100,7 +100,9 @@ export default defineConfig({
 			}
 		}),
         svelte(),
-		sitemap(),
+		sitemap({
+			filter: (page) => !/\/posts\/\d{8}-\d{2}\/$/.test(new URL(page).pathname),
+		}),
 	],
 	markdown: {
 		remarkPlugins: [

@@ -1,5 +1,7 @@
 # About
 
+我把完整的技术实战和排障记录放在这个博客，从遇到的现象写到最后怎么验证。[个人主站](https://yangyus8.top/)上有我的名片、开源项目索引和常用工具栈。平时的短想法发在 [X @YangYuS8](https://x.com/YangYuS8)。
+
 ```go
 package main
 

@@ -6,7 +6,7 @@ description: "面向新手介绍 Terraform 和基础设施即代码的概念、�
 image: ''
 tags: ["Terraform", "IaC", "DevOps", "Linux", "自动化", "新手教程"]
 category: "DevOps 自动化与工程实践"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

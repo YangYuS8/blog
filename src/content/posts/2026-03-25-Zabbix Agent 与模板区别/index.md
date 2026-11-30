@@ -6,7 +6,7 @@ description: "梳理 Zabbix 中 Linux by Zabbix agent、active 模板、zabbix-a
 image: ''
 tags: ["Zabbix", "Zabbix Agent", "Zabbix Agent2", "Linux", "监控", "新手教程"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

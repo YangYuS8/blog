@@ -6,7 +6,7 @@ description: "从一台 Linux 服务器开始部署 node_exporter、Prometheus �
 image: ''
 tags: ["Prometheus", "Grafana", "监控", "Linux", "DevOps", "实战记录"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

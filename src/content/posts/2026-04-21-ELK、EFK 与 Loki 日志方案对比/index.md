@@ -6,7 +6,7 @@ description: "比较 ELK、EFK 和 Loki 三条日志路线的组成、采集链�
 image: ''
 tags: ["k3s", "Kubernetes", "EFK", "Elasticsearch", "Fluent Bit", "Kibana", "日志"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

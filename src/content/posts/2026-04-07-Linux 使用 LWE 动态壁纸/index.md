@@ -9,20 +9,11 @@ category: "Linux 与开发环境"
 draft: false
 lang: 'zh_CN'
 ---
-如果你已经在 Linux 上用过一段时间桌面环境，基本都会遇到同一个问题：
-
-- 想继续使用 Wallpaper Engine 的创意工坊内容
-- 但 Windows 上那套流程没法直接搬过来
-
-LWE（Linux Wallpaper Engine workflow）就是为这个迁移场景准备的。它不是一个“花哨皮肤壳子”，而是一套偏实用的桌面工作流：帮你在 Linux 上浏览、导入、管理、并按显示器应用 Wallpaper Engine 内容。
+使用 LWE（Linux Wallpaper Engine workflow）在 Linux 上浏览 Steam 创意工坊，把支持的 Wallpaper Engine 壁纸导入本地，再分配给各个显示器。
 
 ::github{repo="YangYuS8/lwe"}
 
-这篇文章不讲开发细节，只讲普通用户最关心的事情：**怎么装、怎么配、怎么用**。
-
-## LWE 是做什么的？先用 30 秒了解
-
-你可以把 LWE 理解成三件事的组合：
+## LWE 的三个入口
 
 - **创意工坊入口**：在应用内搜索和浏览 Steam Workshop 内容
 - **本地素材库**：把支持的壁纸导入到本地统一管理
@@ -79,8 +70,6 @@ Debian/Ubuntu 用户通常优先 `.deb`，Fedora/openSUSE 用户通常优先 `.r
 
 ### 1) 配置 Steam Web API Key（必须）
 
-这是最关键的一步。
-
 LWE 的创意工坊在线搜索/浏览功能依赖 Steam Web API Key。如果不填，Workshop 页面通常不能正常工作。
 
 获取方式：
@@ -90,7 +79,7 @@ LWE 的创意工坊在线搜索/浏览功能依赖 Steam Web API Key。如果不
 - 按页面提示申请并复制 Key
 - 回到 LWE 的 Settings，填写 `Steam Web API Key`
 
-保存后再进入 Workshop，体验会明显不同。
+保存后回到 Workshop，试着按关键词搜索壁纸。
 
 ### 2) 语言与主题（建议）
 
@@ -143,15 +132,11 @@ LWE 的 Library 页面是你的本地素材管理中心。你可以在这里看�
 
 这套流程跑顺后，LWE 的使用体验会更接近“桌面资产管理工具”，而不只是“下载完就找不到在哪”的临时脚本式操作。
 
-## 兼容性和预期管理（重点）
-
-这一段请你务必先看清楚：
+## 已验证的环境
 
 - **目前只在 Arch Linux + niri 的 Wayland 环境做过实际测试**
 - 当前重点是视频壁纸；场景/网页内容并非首发主要运行时目标
 - 其他发行版、其他桌面环境/窗口管理器还需要更多真实反馈
-
-换句话说，LWE 现在的定位是“先把一条核心链路做稳”，不是一上来覆盖所有 Linux 桌面组合。
 
 如果你在其他环境里试用（例如 KDE、GNOME、Hyprland、Sway、X11 会话等），非常欢迎你帮忙：
 
@@ -159,9 +144,7 @@ LWE 的 Library 页面是你的本地素材管理中心。你可以在这里看�
 2. 记录你的系统环境和问题现象
 3. 到仓库提交 issue 反馈
 
-你的反馈会直接帮助 LWE 更快扩大兼容范围。
-
-## 常见问题（新手版）
+## 常见问题
 
 ### Q1：为什么 Workshop 页面看起来能打开，但搜索没有结果？
 
@@ -184,17 +167,3 @@ LWE 的 Library 页面是你的本地素材管理中心。你可以在这里看�
 - **Desktop 管分配**
 
 这样当你后续替换壁纸时，不会反复在多个页面里来回猜“刚才改的是素材还是输出”。
-
-## 总结
-如果你正从 Windows 的 Wallpaper Engine 使用习惯迁移到 Linux，LWE 的价值不在“炫技”，而在于它把一条实用链路打通了：
-
-**搜索内容 → 导入本地 → 兼容性确认 → 按显示器应用**。
-
-先把这条主线跑顺，再慢慢加个性化设置，你会比一开始就追求“所有特性全开”更省时间。
-
-如果你已经装好了 LWE，我建议下一步就做两件事：
-
-1. 先去 Settings 配好 Steam Web API Key
-2. 直接跑一遍 Workshop → Library → Desktop 的完整闭环
-
-跑通一次之后，后面基本就是日常使用节奏了。

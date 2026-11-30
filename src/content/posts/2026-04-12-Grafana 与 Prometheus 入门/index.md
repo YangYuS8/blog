@@ -6,7 +6,7 @@ description: "面向新手解释 Grafana 的作用、它与 Prometheus 的关系
 image: ''
 tags: ["Grafana", "Prometheus", "监控", "DevOps", "新手教程"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 

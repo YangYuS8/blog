@@ -6,7 +6,7 @@ description: "面向新手介绍 Prometheus 的工作方式、指标模型、核
 image: ''
 tags: ["Prometheus", "监控", "DevOps", "Linux", "新手教程"]
 category: "监控与日志"
-draft: false 
+draft: true
 lang: 'zh_CN'
 ---
 
