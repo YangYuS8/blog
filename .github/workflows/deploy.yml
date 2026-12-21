@@ -15,7 +15,7 @@ permissions:
 
 env:
   DEPLOY_HOST: 47.108.64.236
-  DEPLOY_PATH: /opt/1panel/www/sites/blog.yangyus8.top/index
+  DEPLOY_PATH: /opt/1panel/apps/caddy/caddy/data/srv/blog.yangyus8.top
 
 jobs:
   deploy:
