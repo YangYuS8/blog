@@ -2,14 +2,21 @@ import { type CollectionEntry, getCollection } from "astro:content";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { isDateOnlyPostSlug } from "@utils/post-slug-utils";
-import { getCategoryUrl } from "@utils/url-utils.ts";
+import { getCategoryUrl, getDir } from "@utils/url-utils.ts";
+
+export function getPostBasePath(post: CollectionEntry<"posts">): string {
+	if (post.filePath) {
+		return getDir(post.filePath.replace(/^src\//, ""));
+	}
+	return `content/posts/${getDir(post.id)}`;
+}
 
 export function getPostPublicSlug(post: CollectionEntry<"posts">): string {
 	const explicitSlug = post.data.urlSlug?.trim();
 	if (explicitSlug && !isDateOnlyPostSlug(explicitSlug)) {
 		return explicitSlug;
 	}
-	return post.slug;
+	return post.id;
 }
 
 // // Retrieve posts and sort them by publication date
@@ -19,9 +26,13 @@ async function getRawSortedPosts() {
 	});
 
 	const sorted = allBlogPosts.sort((a, b) => {
-		const dateA = new Date(a.data.published);
-		const dateB = new Date(b.data.published);
-		return dateA > dateB ? -1 : 1;
+		const dateDiff =
+			new Date(b.data.published).getTime() -
+			new Date(a.data.published).getTime();
+		if (dateDiff !== 0) {
+			return dateDiff;
+		}
+		return getPostPublicSlug(a).localeCompare(getPostPublicSlug(b));
 	});
 	return sorted;
 }
