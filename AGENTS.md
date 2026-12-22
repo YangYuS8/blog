@@ -21,6 +21,7 @@
 - `src/utils/content-utils.ts`、`src/utils/post-slug-utils.ts`：公开 slug、草稿过滤、排序与上下篇链接
 - `src/pages/posts/[...slug].astro`、`src/pages/posts/[legacy].astro`：文章详情页与历史 slug 301 跳转页
 - `src/pages/rss.xml.ts`：RSS 生成（`markdown-it` + `sanitize-html`）
+- `.github/workflows/ci.yml`：PR 自动校验（`biome check ./src`、`pnpm check`、`pnpm build`）
 - `.github/workflows/deploy.yml`：生产部署（1Panel Caddy 挂载目录 `/opt/1panel/apps/caddy/caddy/data/srv/blog.yangyus8.top`，`deploy` 用户）
 - `.github/workflows/blog-post-workflow.yml`：README 最新文章定时同步
 
@@ -114,7 +115,7 @@ lang: 'zh_CN'
   - 仅文档变更：核对路径、命令、链接与事实，`git diff --check`。
   - 文章变更：核对 frontmatter、`urlSlug` 唯一性、分类/标签、图片与脱敏；运行 `pnpm check`、`pnpm build`（如需页面验证再跑 `pnpm preview`）。
   - 代码/配置变更：先对相关文件执行只读 `pnpm exec biome check`，再运行 `pnpm check`、`pnpm build`（必要时补充 `pnpm type-check`）；UI 改动核对桌面/移动、深浅色与 Swup 导航。
-- `.github/workflows/deploy.yml` 仅在 push 到 `main` 或 `workflow_dispatch` 时运行，不覆盖 PR，也不跑 `check`/`lint`；构建产物会覆盖服务器站点目录，因此合并前必须在本地完成校验。
+- `.github/workflows/ci.yml` 在 PR 上自动运行 `biome check ./src`、`pnpm check` 与 `pnpm build`；`.github/workflows/deploy.yml` 仅在 push 到 `main` 或 `workflow_dispatch` 时运行，构建产物会覆盖服务器站点目录。
 - 保留 `README.md` 中的 `<!-- BLOG-POST-LIST:START -->` / `<!-- BLOG-POST-LIST:END -->` 标记，保留 `src/pages/rss.xml.ts` 的 XML 字符清理与 `sanitize-html`。
 - 不提交 `dist/`、`.astro/`、`node_modules/`、`.playwright-cli/`、`.trash/`、本地日志或凭据。
 
