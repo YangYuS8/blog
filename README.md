@@ -155,7 +155,7 @@ lang: 'zh_CN'
 
 这个区块会通过 [gautamkrishnar/blog-post-workflow](https://github.com/gautamkrishnar/blog-post-workflow) 从站点 RSS 自动更新。
 
-<!-- BLOG-POST-LIST:START -->- 2026-10-15 · [LWE 帧流水线性能排查](https://blog.yangyus8.top/posts/lwe-frame-pipeline-performance/)- 2026-10-14 · [WireGuard 重叠网段与精确访问控制](https://blog.yangyus8.top/posts/wireguard-overlapping-lan-access-control/)- 2026-10-13 · [LWE Scene 纹理共享与失败回滚](https://blog.yangyus8.top/posts/lwe-scene-texture-budget-rollback/)- 2026-10-13 · [LWE 长运行验收的完成状态与通过条件](https://blog.yangyus8.top/posts/lwe-reliability-completion-vs-pass/)- 2026-10-13 · [Pi 代理配置与请求路径验证](https://blog.yangyus8.top/posts/pi-http-proxy-request-verification/)<!-- BLOG-POST-LIST:END -->
+<!-- BLOG-POST-LIST:START -->- 2026-10-15 · [LWE 帧流水线性能排查](https://blog.yangyus8.top/posts/lwe-frame-pipeline-performance/)- 2026-10-14 · [WireGuard 重叠网段与精确访问控制](https://blog.yangyus8.top/posts/wireguard-overlapping-lan-access-control/)- 2026-10-13 · [LWE 长运行验收的完成状态与通过条件](https://blog.yangyus8.top/posts/lwe-reliability-completion-vs-pass/)- 2026-10-13 · [Pi 代理配置与请求路径验证](https://blog.yangyus8.top/posts/pi-http-proxy-request-verification/)- 2026-10-13 · [LWE Scene 纹理共享与失败回滚](https://blog.yangyus8.top/posts/lwe-scene-texture-budget-rollback/)<!-- BLOG-POST-LIST:END -->
 
 ---
 
