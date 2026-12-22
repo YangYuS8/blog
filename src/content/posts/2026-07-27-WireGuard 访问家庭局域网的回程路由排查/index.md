@@ -282,7 +282,7 @@ option masq '1'
 
 编辑 OpenWrt 的 `/etc/nftables.d/10-custom-filter-chains.nft`，追加：
 
-```nft
+```txt
 # VPN clients arrive on wg_nesoriel; LAN hosts use 192.168.3.1 as their
 # default gateway, so SNAT to this router keeps reply traffic symmetric.
 chain user_vpn_lan_snat {
