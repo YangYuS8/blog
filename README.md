@@ -2,8 +2,9 @@
 
 [![Site](https://img.shields.io/badge/site-online-6f42c1?style=flat-square&logo=astro)](https://blog.yangyus8.top/)
 [![RSS](https://img.shields.io/badge/rss-subscribe-orange?style=flat-square&logo=rss)](https://blog.yangyus8.top/rss.xml)
+[![CI](https://github.com/YangYuS8/blog/actions/workflows/ci.yml/badge.svg)](https://github.com/YangYuS8/blog/actions/workflows/ci.yml)
 [![Deploy](https://github.com/YangYuS8/blog/actions/workflows/deploy.yml/badge.svg)](https://github.com/YangYuS8/blog/actions/workflows/deploy.yml)
-![Astro](https://img.shields.io/badge/Astro-5.x-ff5d01?style=flat-square&logo=astro)
+![Astro](https://img.shields.io/badge/Astro-7.x-ff5d01?style=flat-square&logo=astro)
 ![pnpm](https://img.shields.io/badge/pnpm-9.x-f69220?style=flat-square&logo=pnpm)
 ![License](https://img.shields.io/badge/content-CC%20BY--NC--SA%204.0-blue?style=flat-square)
 
@@ -23,14 +24,14 @@
 
 - 在线地址：<https://blog.yangyus8.top/>
 - RSS：<https://blog.yangyus8.top/rss.xml>
-- 站点技术栈：Astro + Fuwari + Tailwind + Svelte
+- 站点技术栈：Astro 7 + Vite 8 + Fuwari + Tailwind CSS v4 + Svelte 5
 - 写作语言：以 `zh_CN` 为主
 
 如果你是协作者，或者是准备在这里帮我改文章 / 改配置 / 改文档的 agent，建议先看：
 
 - `AGENTS.md`：面向 AI Agent 与协作者的统一约定
 - `docs/markdown-syntax.md`：本站启用的 Markdown 扩展语法参考
-- `src/content/config.ts`：文章 schema
+- `src/content.config.ts`：文章 schema
 - `src/config.ts`：站点配置
 
 ---
@@ -43,8 +44,8 @@
 ├── README.md
 ├── src/
 │   ├── config.ts
+│   ├── content.config.ts
 │   ├── content/
-│   │   ├── config.ts
 │   │   └── posts/
 │   │       └── <date-title>/index.md
 │   └── pages/
@@ -53,6 +54,7 @@
 ├── docs/
 │   └── markdown-syntax.md
 └── .github/workflows/
+    ├── ci.yml
     ├── deploy.yml
     └── blog-post-workflow.yml
 ```
@@ -60,10 +62,11 @@
 关键路径：
 
 - `src/content/posts/`：文章内容
-- `src/content/config.ts`：文章 schema
+- `src/content.config.ts`：文章 schema
 - `src/config.ts`：站点设置
 - `src/pages/rss.xml.ts`：RSS 生成逻辑
 - `scripts/new-post.js`：新文章脚本
+- `.github/workflows/ci.yml`：PR 自动校验
 - `.github/workflows/deploy.yml`：部署工作流
 - `.github/workflows/blog-post-workflow.yml`：README 最新文章同步
 
@@ -150,7 +153,7 @@ lang: 'zh_CN'
 ---
 ```
 
-真实 schema 以 `src/content/config.ts` 为准。
+真实 schema 以 `src/content.config.ts` 为准。
 
 ---
 
@@ -194,7 +197,7 @@ lang: 'zh_CN'
 当前部署通过 GitHub Actions 完成（目标服务器为 1Panel + Caddy 静态托管）：
 
 - 合并或 push 到 `main`（或手动触发 `workflow_dispatch`）
-- Node.js 22 + `pnpm install --frozen-lockfile`
+- Node.js 24 + `pnpm install --frozen-lockfile`
 - 执行 `pnpm build`
 - 通过低权限 `deploy` 用户将 `dist/` 上传到 `/opt/1panel/apps/caddy/caddy/data/srv/blog.yangyus8.top`
 
@@ -211,7 +214,7 @@ lang: 'zh_CN'
 - 先阅读 `AGENTS.md`（写作语法参考见 `docs/markdown-syntax.md`）
 - 新文章优先用 `pnpm new-post "标题" --slug meaningful-english-slug`
 - 变更前检查 `git status` / `git diff`
-- 统一建分支提 Pull Request 由维护者 review，不要直接 push 到 `main`
+- 统一建分支提 Pull Request，不要直接 push 到 `main`（文章类 PR 等待维护者 review 后合并；功能/维护/配置类 PR 在 `CI/verify` 通过后可直接 squash merge）
 - 仓库已开启合并后自动删除远端分支；合并后记得同步清理本地已合并分支
 
 ---
