@@ -28,8 +28,8 @@
 
 如果你是协作者，或者是准备在这里帮我改文章 / 改配置 / 改文档的 agent，建议先看：
 
-- `AGENTS.md`：面向 agent 的协作约定
-- `.hermes.md`：Hermes 项目规则
+- `AGENTS.md`：面向 AI Agent 与协作者的统一约定
+- `docs/markdown-syntax.md`：本站启用的 Markdown 扩展语法参考
 - `src/content/config.ts`：文章 schema
 - `src/config.ts`：站点配置
 
@@ -50,6 +50,8 @@
 │   └── pages/
 ├── scripts/
 │   └── new-post.js
+├── docs/
+│   └── markdown-syntax.md
 └── .github/workflows/
     ├── deploy.yml
     └── blog-post-workflow.yml
@@ -86,15 +88,15 @@ pnpm dev
 ### 创建新文章
 
 ```bash
-pnpm new-post "文章标题"
+pnpm new-post "文章标题" --slug meaningful-english-slug
 ```
 
 这个命令会自动：
 
 - 在 `src/content/posts/` 下创建日期目录
 - 生成 `index.md`
-- 自动生成 `urlSlug`
-- 避免重复目录冲突
+- 写入英文 kebab-case `urlSlug`（中文标题必须显式传 `--slug`）
+- 避免重复目录与 `urlSlug` 冲突
 
 ### 检查与构建
 
@@ -136,10 +138,11 @@ pnpm build
 ```yaml
 ---
 title: "文章标题"
-urlSlug: '20260421-01'
-published: 2026-04-21
+urlSlug: 'meaningful-english-slug'
+published: 2026-12-22
 description: '一句简洁准确的摘要'
 image: ''
+author: ''
 tags: ['示例标签']
 category: 'DevOps 自动化与工程实践'
 draft: false
@@ -155,7 +158,13 @@ lang: 'zh_CN'
 
 这个区块会通过 [gautamkrishnar/blog-post-workflow](https://github.com/gautamkrishnar/blog-post-workflow) 从站点 RSS 自动更新。
 
-<!-- BLOG-POST-LIST:START -->- 2026-10-15 · [LWE 帧流水线性能排查](https://blog.yangyus8.top/posts/lwe-frame-pipeline-performance/)- 2026-10-14 · [WireGuard 重叠网段与精确访问控制](https://blog.yangyus8.top/posts/wireguard-overlapping-lan-access-control/)- 2026-10-13 · [LWE 长运行验收的完成状态与通过条件](https://blog.yangyus8.top/posts/lwe-reliability-completion-vs-pass/)- 2026-10-13 · [Pi 代理配置与请求路径验证](https://blog.yangyus8.top/posts/pi-http-proxy-request-verification/)- 2026-10-13 · [LWE Scene 纹理共享与失败回滚](https://blog.yangyus8.top/posts/lwe-scene-texture-budget-rollback/)<!-- BLOG-POST-LIST:END -->
+<!-- BLOG-POST-LIST:START -->
+- 2026-10-15 · [LWE 帧流水线性能排查](https://blog.yangyus8.top/posts/lwe-frame-pipeline-performance/)
+- 2026-10-14 · [WireGuard 重叠网段与精确访问控制](https://blog.yangyus8.top/posts/wireguard-overlapping-lan-access-control/)
+- 2026-10-13 · [LWE 长运行验收的完成状态与通过条件](https://blog.yangyus8.top/posts/lwe-reliability-completion-vs-pass/)
+- 2026-10-13 · [Pi 代理配置与请求路径验证](https://blog.yangyus8.top/posts/pi-http-proxy-request-verification/)
+- 2026-10-13 · [LWE Scene 纹理共享与失败回滚](https://blog.yangyus8.top/posts/lwe-scene-texture-budget-rollback/)
+<!-- BLOG-POST-LIST:END -->
 
 ---
 
@@ -182,12 +191,12 @@ lang: 'zh_CN'
 
 ### 站点部署
 
-当前部署通过 GitHub Actions 完成：
+当前部署通过 GitHub Actions 完成（目标服务器为 1Panel + Caddy 静态托管）：
 
-- push 到 `main`
-- 安装依赖
+- 合并或 push 到 `main`（或手动触发 `workflow_dispatch`）
+- Node.js 22 + `pnpm install --frozen-lockfile`
 - 执行 `pnpm build`
-- 将 `dist/` 上传到服务器目录
+- 通过低权限 `deploy` 用户将 `dist/` 上传到 `/opt/1panel/apps/caddy/caddy/data/srv/blog.yangyus8.top`
 
 部署工作流文件：
 
@@ -197,13 +206,13 @@ lang: 'zh_CN'
 
 ## 协作建议
 
-如果你是 agent：
+如果你是协作者或 AI Agent：
 
-- 先看 `AGENTS.md`
-- 新文章优先用 `pnpm new-post "标题"`
-- 不要随便手写 `urlSlug`
-- 变更前后都看 `git diff`
-- 除非明确要求，不要直接 push 到 `main`
+- 先阅读 `AGENTS.md`（写作语法参考见 `docs/markdown-syntax.md`）
+- 新文章优先用 `pnpm new-post "标题" --slug meaningful-english-slug`
+- 变更前检查 `git status` / `git diff`
+- 统一建分支提 Pull Request 由维护者 review，不要直接 push 到 `main`
+- 仓库已开启合并后自动删除远端分支；合并后记得同步清理本地已合并分支
 
 ---
 
