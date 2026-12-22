@@ -109,7 +109,9 @@ lang: 'zh_CN'
 
 ## 验证、PR 协作与部署边界
 
-- **所有改动统一走分支 + Pull Request，由仓库维护者 review 后合并；未经明确要求，不要直接 push 到 `main` 或手动触发生产部署。**
+- **所有改动统一走分支 + Pull Request，不要直接 push 到 `main` 或手动触发生产部署**：
+  - **博客文章发布/内容类 PR**：始终等待仓库维护者 review 后合并。
+  - **功能/维护/配置类 PR**：本地校验与 PR `CI/verify` 全部通过后，可直接 squash merge 并及时清理分支。
 - 仓库已开启合并后自动删除远端分支（`delete_branch_on_merge`）；PR 合并后及时同步 `main` 并清理本地已合并分支（`git checkout main && git pull --ff-only && git branch -d <branch>`）。
 - 按变更范围验证并诚实说明未执行项：
   - 仅文档变更：核对路径、命令、链接与事实，`git diff --check`。
