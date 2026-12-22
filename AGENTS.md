@@ -7,13 +7,13 @@
 - 开始修改前先运行 `git status --short`、`git diff`、`git diff --cached`，保留用户已有改动。
 - 围绕当前任务做最小范围修改，不顺手升级依赖、批量格式化或重写旧文章。
 - 实际代码、脚本、schema 与工作流配置是唯一事实来源；若文档与配置冲突，以代码为准并提示用户。
-- 仓库使用 Astro 5 + Fuwari + Svelte 5 + Tailwind 3 + `pnpm`，不是待初始化的模板仓库。
+- 仓库使用 Astro 7 + Vite 8 + Fuwari + Svelte 5 + Tailwind CSS v4 + `pnpm`，不是待初始化的模板仓库。
 
 ## 仓库地图
 
-- `package.json`、`pnpm-lock.yaml`：依赖与命令（Node.js 22 与 CI 对齐，`pnpm` 版本见 `packageManager` 字段）
+- `package.json`、`pnpm-lock.yaml`：依赖与命令（Node.js 24 与 CI 对齐，`pnpm` 版本见 `packageManager` 字段）
 - `src/content/posts/<YYYY-MM-DD-短标题>/index.md`：正式文章与同目录资源
-- `src/content/config.ts`：内容 collection schema
+- `src/content.config.ts`：内容 collection schema
 - `src/content/spec/about.md`：关于页内容
 - `src/config.ts`、`astro.config.mjs`：站点配置、Giscus 评论、备案、版权、域名与 Markdown 插件
 - `scripts/new-post.js`：新文章生成脚本
@@ -59,7 +59,7 @@ pnpm new-post "文章标题" --slug meaningful-english-slug --author "作者名"
 
 ### Frontmatter 约定
 
-schema 仅强制要求 `title` 与 `published`，其余字段以 `src/content/config.ts` 为准；写作模板如下：
+schema 仅强制要求 `title` 与 `published`，其余字段以 `src/content.config.ts` 为准；写作模板如下：
 
 ```yaml
 ---
