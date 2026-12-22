@@ -24,6 +24,11 @@
           "single": true
         },
         {
+          "title": "urlSlug",
+          "name": "urlSlug",
+          "type": "string"
+        },
+        {
           "title": "description",
           "name": "description",
           "type": "string"
@@ -42,6 +47,11 @@
           "isPreviewImage": true
         },
         {
+          "title": "author",
+          "name": "author",
+          "type": "string"
+        },
+        {
           "title": "tags",
           "name": "tags",
           "type": "list"
@@ -57,9 +67,10 @@
           "type": "boolean"
         },
         {
-          "title": "language",
-          "name": "language",
-          "type": "string"
+          "title": "lang",
+          "name": "lang",
+          "type": "string",
+          "default": "zh_CN"
         }
       ]
     }

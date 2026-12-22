@@ -1,37 +1,24 @@
-## Type of change
+## 变更摘要
 
-- [ ] Bug fix (a non-breaking change that fixes an issue)
-- [ ] New feature (a non-breaking change that adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] Other (please describe):
+<!-- 简述本次改动内容与目的 -->
 
-## Checklist
+## 变更类型
 
-- [ ] I have read the [**CONTRIBUTING**](https://github.com/saicaca/fuwari/blob/main/CONTRIBUTING.md) document.
-- [ ] I have checked to ensure that this Pull Request is not for personal changes.
-- [ ] I have performed a self-review of my own code.
-- [ ] My changes generate no new warnings.
+- [ ] 新增 / 修订文章
+- [ ] 文档 / Agent 规则维护
+- [ ] 站点功能 / 样式 / 配置修复
+- [ ] CI / 部署工作流调整
 
-## Related Issue
+## 核对清单
 
-<!-- Please link to the issue that this pull request addresses. e.g. #123 -->
+- [ ] 已检查 `git diff`，改动范围收敛，无临时日志或无关文件
+- [ ] 若涉及文章：frontmatter 符合 `src/content/config.ts`，`urlSlug` 语义清晰且未误改已发布链接，分类与标签符合 `AGENTS.md`
+- [ ] 公开内容不包含私钥、Token、密码或无关敏感信息
+- [ ] 已按变更范围执行本地检查并在下方如实说明（未执行项请标注原因）
 
+## 验证结果
 
-## Changes
+<!-- 例如：pnpm check / pnpm exec biome check ./src / pnpm build / git diff --check -->
 
-<!-- Please describe the changes you made in this pull request. -->
-
-
-## How To Test
-
-<!-- Please describe how you tested your changes. -->
-
-
-## Screenshots (if applicable)
-
-<!-- If you made any UI changes, please include screenshots. -->
-
-
-## Additional Notes
-
-<!-- Any additional information that you want to share with the reviewer. -->
+---
+*提示：仓库已开启合并后自动删除远端分支，合并后请同步清理本地分支。*
