@@ -1,8 +1,11 @@
 ---
+import { getImage } from "astro:assets";
 import { render } from "astro:content";
+import path from "node:path";
 import GiscusComments from "@components/GiscusComments.astro";
 import License from "@components/misc/License.astro";
 import Markdown from "@components/misc/Markdown.astro";
+import SharePoster from "@components/SharePoster.svelte";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
@@ -30,9 +33,49 @@ export async function getStaticPaths() {
 
 const { entry } = Astro.props;
 const postAuthor = entry.data.author?.trim() || profileConfig.name;
-const canonicalPath = getCanonicalPostPath(getPostPublicSlug(entry));
+const postSlug = getPostPublicSlug(entry);
+const canonicalPath = getCanonicalPostPath(postSlug);
 const canonicalUrl = new URL(canonicalPath, Astro.site).toString();
 const { Content, headings, remarkPluginFrontmatter } = await render(entry);
+
+const shareDescription =
+	entry.data.description?.trim() ||
+	remarkPluginFrontmatter.excerpt?.trim() ||
+	"";
+const wordsText = `${remarkPluginFrontmatter.words} ${i18n(I18nKey.wordsCount)}`;
+const minutesText = `${remarkPluginFrontmatter.minutes} ${i18n(remarkPluginFrontmatter.minutes === 1 ? I18nKey.minuteCount : I18nKey.minutesCount)}`;
+
+let avatarUrl = "";
+const rawAvatar = profileConfig.avatar?.trim() || "";
+if (rawAvatar) {
+	if (
+		rawAvatar.startsWith("/") ||
+		rawAvatar.startsWith("http://") ||
+		rawAvatar.startsWith("https://") ||
+		rawAvatar.startsWith("data:")
+	) {
+		avatarUrl = rawAvatar;
+	} else {
+		const imageFiles = import.meta.glob<ImageMetadata>(
+			"../../**/*.{png,jpg,jpeg,webp,gif,svg,avif,ico,PNG,JPG,JPEG,WEBP,GIF,SVG,AVIF,ICO}",
+			{ import: "default" },
+		);
+		const normalizedAvatar = path
+			.normalize(path.join("../../", rawAvatar))
+			.replace(/\\/g, "/");
+		const loader = imageFiles[normalizedAvatar];
+		if (loader) {
+			const avatarMeta = await loader();
+			const optimizedAvatar = await getImage({
+				src: avatarMeta,
+				width: 160,
+				height: 160,
+				format: "png",
+			});
+			avatarUrl = optimizedAvatar.src;
+		}
+	}
+}
 
 const jsonLd = {
 	"@context": "https://schema.org",
@@ -118,7 +161,24 @@ const jsonLd = {
                 <Content />
             </Markdown>
 
-            {licenseConfig.enable && <License title={entry.data.title} slug={getPostPublicSlug(entry)} pubDate={entry.data.published} author={postAuthor} class="mb-6 rounded-xl license-container onload-animation"></License>}
+            <SharePoster
+                client:load
+                title={entry.data.title}
+                description={shareDescription}
+                url={canonicalUrl}
+                slug={postSlug}
+                siteTitle={siteConfig.title}
+                author={postAuthor}
+                bio={profileConfig.bio}
+                published={formatDateToYYYYMMDD(entry.data.published)}
+                category={entry.data.category || ""}
+                tags={entry.data.tags || []}
+                wordsText={wordsText}
+                minutesText={minutesText}
+                avatarUrl={avatarUrl}
+            />
+
+            {licenseConfig.enable && <License title={entry.data.title} slug={postSlug} pubDate={entry.data.published} author={postAuthor} class="mb-6 rounded-xl license-container onload-animation"></License>}
             <GiscusComments />
 
         </div>
