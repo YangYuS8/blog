@@ -2,6 +2,7 @@
 title: "Docker 部署 EasyTier 中继与 Web 控制台实战"
 urlSlug: 'docker-easytier-relay-web-console'
 published: 2026-12-24
+updated: 2026-12-24
 description: '记录在阿里云轻量 Debian 12 上用 Docker Compose 部署 EasyTier 私有中继与 Web 控制台（含 1Panel Caddy 自动 HTTPS 反代、禁用公开注册与白名单防蹭网），并整理联机参数、Android Root Surfing 共存及真实踩坑。'
 image: ''
 author: ''
@@ -207,15 +208,14 @@ docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 | `no_tun` | 关闭（`false`） | 客户端需要创建虚拟网卡供游戏通信 |
 | `enable_magic_dns` | 关闭（`false`） | 走固定 IP 联机时无需接管系统 DNS |
 | `enable_udp_broadcast_relay` | 按需开启 | 直连 IP 联机可保持关闭；依赖局域网自动搜房间的游戏再打开 |
-| `dev_name` | 如 `et-hub` | 在 Windows 上便于识别虚拟网卡（安卓会被忽略） |
+| `dev_name` | 如 `et-hub` | 在 Windows 及 Android Root 模块下均会生效；普通安卓 App（`VpnService`）会忽略该项 |
 | `mtu` | 留空 | 加密模式下由内核自动选用默认 `1360` |
 
 ### Android Root + Surfing 透明代理共存
 
-Android 系统同一时间只允许一个应用占用 `VpnService` 槽位，普通代理客户端无法与 EasyTier 同时运行。如果设备已 Root，可以把代理切换到透明代理模块（如 Surfing）：
+在已 Root 的 Android 设备上，可以直接刷入官方 **`easytier_magisk` 模块**（支持 Magisk / KernelSU / APatch）与 **Surfing 透明代理（TPROXY）** 并行运行：两边都不占用 Android 的 `VpnService` 槽位，虚拟内网（`10.126.126.0/24`）依赖 Surfing 默认放行的 `10.0.0.0/8` 与模块插入的 `lookup main` 策略路由共存，自定义 `dev_name` 也会直接生效在内核 TUN 网卡上。
 
-- 代理不再占用系统 `VpnService` 槽位，留给 EasyTier 正常建立虚拟网卡。
-- Android 的 `VpnService` 会忽略自定义 `dev_name` 并固定创建 `tun0`；Surfing 默认的 `ignore_out_list=("tun+")` 规则会自动绕过 `tun0`，代理流量与组网流量互不干扰，避免出现路由环路。
+关于 `easytier_magisk` 的外层流量绕过（`gid_list` 避免撞上 `0:3005` 的 DNS 超时）、`command_args` 模式及解除永久 `wake_lock` 省电调优，见后续专文：[Android KernelSU 下 EasyTier 模块与 Surfing TPROXY 共存与调优](/posts/android-kernelsu-easytier-surfing-tproxy/)。
 
 ## 五、验证
 
