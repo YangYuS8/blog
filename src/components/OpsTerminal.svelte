@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tick } from "svelte";
+import { onDestroy, onMount, tick } from "svelte";
 
 type CategoryItem = {
 	name: string;
@@ -20,6 +20,23 @@ type LineItem =
 type TerminalBlock = {
 	id: number;
 	lines: LineItem[];
+};
+
+type SwupVisit = {
+	to?: {
+		url?: string;
+	};
+};
+
+type SwupHooks = {
+	on?: (event: string, handler: (visit: SwupVisit) => void) => void;
+	off?: (event: string, handler: (visit: SwupVisit) => void) => void;
+};
+
+type SwupWindow = Window & {
+	swup?: {
+		hooks?: SwupHooks;
+	};
 };
 
 const QUICK_COMMANDS = [
@@ -55,6 +72,8 @@ const AUTOCOMPLETE_COMMANDS = [
 ];
 
 const MAX_BLOCKS = 10;
+const EDGE_MARGIN = 8;
+const TOP_SAFE_OFFSET = 76;
 
 export let postCount: number;
 export let totalWordsText: string;
@@ -70,8 +89,41 @@ let commandInput = "";
 let history: string[] = [];
 let historyIndex = -1;
 let hasCustomHistory = false;
+let mounted = false;
+let activeOnPage = false;
+let isOpen = false;
+let isExpanded = false;
+let hasCustomPosition = false;
+let isDragging = false;
+let posX = 0;
+let posY = 0;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
+
 let outputEl: HTMLDivElement | undefined;
 let inputEl: HTMLInputElement | undefined;
+let windowEl: HTMLDivElement | undefined;
+
+function isAboutPath(pathname: string): boolean {
+	return pathname.replace(/\/+$/, "") === "/about";
+}
+
+function portal(node: HTMLElement): { destroy: () => void } {
+	const existing = document.body.querySelectorAll(
+		'[data-ops-terminal-portal="true"]',
+	);
+	existing.forEach((el) => {
+		if (el !== node) {
+			el.remove();
+		}
+	});
+	document.body.appendChild(node);
+	return {
+		destroy() {
+			node.remove();
+		},
+	};
+}
 
 function createBlock(lines: LineItem[]): TerminalBlock {
 	return { id: blockSeq++, lines };
@@ -343,6 +395,119 @@ function getCommandLines(normalized: string, raw: string): LineItem[] {
 	];
 }
 
+function clampPosition(x: number, y: number, width: number, height: number) {
+	const maxX = Math.max(EDGE_MARGIN, window.innerWidth - width - EDGE_MARGIN);
+	const maxY = Math.max(
+		TOP_SAFE_OFFSET,
+		window.innerHeight - Math.min(height, 140) - EDGE_MARGIN,
+	);
+	return {
+		x: Math.min(Math.max(x, EDGE_MARGIN), maxX),
+		y: Math.min(Math.max(y, TOP_SAFE_OFFSET), maxY),
+	};
+}
+
+function clampCurrentPosition(): void {
+	if (!windowEl || !hasCustomPosition) return;
+	const rect = windowEl.getBoundingClientRect();
+	const next = clampPosition(posX, posY, rect.width, rect.height);
+	posX = next.x;
+	posY = next.y;
+}
+
+function handlePointerMove(event: PointerEvent): void {
+	if (!isDragging || !windowEl) return;
+	const rect = windowEl.getBoundingClientRect();
+	const next = clampPosition(
+		event.clientX - dragOffsetX,
+		event.clientY - dragOffsetY,
+		rect.width,
+		rect.height,
+	);
+	posX = next.x;
+	posY = next.y;
+}
+
+function stopDragging(): void {
+	if (!isDragging) return;
+	isDragging = false;
+	if (typeof window !== "undefined") {
+		window.removeEventListener("pointermove", handlePointerMove);
+		window.removeEventListener("pointerup", stopDragging);
+		window.removeEventListener("pointercancel", stopDragging);
+	}
+}
+
+function handleTitlePointerDown(event: PointerEvent): void {
+	if (event.button !== 0 && event.pointerType === "mouse") return;
+	const target = event.target as HTMLElement | null;
+	if (target?.closest("button")) return;
+	if (!windowEl) return;
+
+	event.preventDefault();
+	const rect = windowEl.getBoundingClientRect();
+	posX = rect.left;
+	posY = rect.top;
+	hasCustomPosition = true;
+	isDragging = true;
+	dragOffsetX = event.clientX - rect.left;
+	dragOffsetY = event.clientY - rect.top;
+
+	window.addEventListener("pointermove", handlePointerMove);
+	window.addEventListener("pointerup", stopDragging);
+	window.addEventListener("pointercancel", stopDragging);
+}
+
+function handleTitleDoubleClick(event: MouseEvent): void {
+	const target = event.target as HTMLElement | null;
+	if (target?.closest("button")) return;
+	hasCustomPosition = false;
+}
+
+function handleWindowResize(): void {
+	if (hasCustomPosition && isOpen) {
+		clampCurrentPosition();
+	}
+}
+
+function minimizeTerminal(): void {
+	stopDragging();
+	isOpen = false;
+}
+
+async function openTerminal(): Promise<void> {
+	isOpen = true;
+	await tick();
+	if (hasCustomPosition) {
+		clampCurrentPosition();
+	}
+}
+
+async function toggleExpand(): Promise<void> {
+	isExpanded = !isExpanded;
+	await tick();
+	if (hasCustomPosition) {
+		clampCurrentPosition();
+	}
+}
+
+function handleSwupVisitStart(visit: SwupVisit): void {
+	const targetUrl = visit?.to?.url;
+	if (!targetUrl || typeof window === "undefined") return;
+	try {
+		const nextPath = new URL(targetUrl, window.location.origin).pathname;
+		if (!isAboutPath(nextPath)) {
+			stopDragging();
+			activeOnPage = false;
+		}
+	} catch {
+		if (!isAboutPath(targetUrl)) {
+			stopDragging();
+			activeOnPage = false;
+		}
+	}
+}
+
 async function scrollToBottom(): Promise<void> {
 	await tick();
 	if (outputEl) {
@@ -437,140 +602,228 @@ function getValueToneClass(tone?: "green" | "primary"): string {
 	if (tone === "primary") return "text-[var(--primary)]";
 	return "text-zinc-200";
 }
+
+onMount(() => {
+	mounted = true;
+	activeOnPage = isAboutPath(window.location.pathname);
+	isOpen = window.innerWidth >= 1024;
+	window.addEventListener("resize", handleWindowResize);
+	(window as SwupWindow).swup?.hooks?.on?.("visit:start", handleSwupVisitStart);
+});
+
+onDestroy(() => {
+	stopDragging();
+	if (typeof window !== "undefined") {
+		window.removeEventListener("resize", handleWindowResize);
+		(window as SwupWindow).swup?.hooks?.off?.(
+			"visit:start",
+			handleSwupVisitStart,
+		);
+	}
+});
 </script>
 
-<div
-	class="ops-terminal rounded-xl overflow-hidden shadow-sm border border-white/10"
-	style="background: var(--codeblock-bg);"
->
-	<!-- Titlebar -->
-	<div
-		class="flex items-center justify-between gap-3 px-3.5 py-2 text-xs text-zinc-300 select-none"
-		style="background: var(--codeblock-topbar-bg);"
-	>
-		<div class="flex items-center gap-2 min-w-0">
-			<div class="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-				<span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
-				<span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
-				<span class="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></span>
-			</div>
-			<span class="truncate opacity-85">yangyus8@arch — systemctl</span>
-		</div>
-		<div class="flex items-center gap-2.5 shrink-0">
-			{#if hasCustomHistory}
-				<button
-					type="button"
-					on:click={() => void runCommand("reset")}
-					class="px-1.5 py-0.5 rounded text-[11px] text-zinc-300 hover:text-white bg-white/10 hover:bg-white/15 transition cursor-pointer"
+{#if mounted && activeOnPage}
+	<div use:portal data-ops-terminal-portal="true" data-pagefind-ignore>
+		{#if isOpen}
+			<div
+				bind:this={windowEl}
+				class={`ops-terminal fixed z-[45] rounded-xl overflow-hidden shadow-2xl border border-white/15 transition-[width] duration-200 ${
+					hasCustomPosition ? "" : "bottom-3 right-3 sm:bottom-6 sm:right-6"
+				} ${
+					isExpanded
+						? "w-[min(calc(100vw-1.5rem),620px)]"
+						: "w-[min(calc(100vw-1.5rem),450px)]"
+				}`}
+				style={hasCustomPosition
+					? `left: ${posX}px; top: ${posY}px; background: var(--codeblock-bg);`
+					: "background: var(--codeblock-bg);"}
+				role="dialog"
+				aria-label="yangyus8.service 悬浮终端"
+			>
+				<!-- Draggable titlebar -->
+				<div
+					role="presentation"
+					on:pointerdown={handleTitlePointerDown}
+					on:dblclick={handleTitleDoubleClick}
+					class={`flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-zinc-300 select-none touch-none ${
+						isDragging ? "cursor-grabbing" : "cursor-grab"
+					}`}
+					style="background: var(--codeblock-topbar-bg);"
+					title="按住拖动窗口，双击回到右下角"
 				>
-					重置
-				</button>
-			{/if}
-			<span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
-				<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-				active
-			</span>
-		</div>
-	</div>
+					<div class="flex items-center gap-2 min-w-0">
+						<div class="flex items-center gap-1.5 shrink-0">
+							<button
+								type="button"
+								on:click={minimizeTerminal}
+								aria-label="收起终端"
+								title="收起"
+								class="w-3 h-3 rounded-full bg-[#ff5f56] hover:brightness-110 transition cursor-pointer"
+							></button>
+							<button
+								type="button"
+								on:click={minimizeTerminal}
+								aria-label="最小化终端"
+								title="最小化"
+								class="w-3 h-3 rounded-full bg-[#ffbd2e] hover:brightness-110 transition cursor-pointer"
+							></button>
+							<button
+								type="button"
+								on:click={() => void toggleExpand()}
+								aria-label="切换窗口大小"
+								title="切换宽窄"
+								class="w-3 h-3 rounded-full bg-[#27c93f] hover:brightness-110 transition cursor-pointer"
+							></button>
+						</div>
+						<span class="truncate opacity-85">yangyus8@arch — systemctl</span>
+					</div>
+					<div class="flex items-center gap-2 shrink-0">
+						<span class="hidden sm:inline text-[10px] text-zinc-400/80">
+							可拖动
+						</span>
+						{#if hasCustomHistory}
+							<button
+								type="button"
+								on:click={() => void runCommand("reset")}
+								class="px-1.5 py-0.5 rounded text-[11px] text-zinc-300 hover:text-white bg-white/10 hover:bg-white/15 transition cursor-pointer"
+							>
+								重置
+							</button>
+						{/if}
+						<span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+							<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+							active
+						</span>
+					</div>
+				</div>
 
-	<!-- Terminal output -->
-	<div
-		bind:this={outputEl}
-		class="ops-terminal-output px-4 py-3.5 text-[13px] leading-relaxed max-h-[26rem] overflow-y-auto space-y-3"
-		role="log"
-		aria-live="polite"
-	>
-		{#each blocks as block (block.id)}
-			<div class="space-y-1">
-				{#each block.lines as line, idx (`${block.id}-${idx}`)}
-					{#if line.kind === "cmd"}
-						<div class="flex items-start gap-2 break-all">
-							<span class="text-[var(--primary)] font-semibold shrink-0">
-								yangyus8@arch:~$
-							</span>
-							<span class="text-zinc-100">{line.text}</span>
+				<!-- Terminal output -->
+				<div
+					bind:this={outputEl}
+					class={`ops-terminal-output px-4 py-3 text-[12.5px] leading-relaxed overflow-y-auto space-y-3 ${
+						isExpanded ? "max-h-[24rem]" : "max-h-[16.5rem]"
+					}`}
+					role="log"
+					aria-live="polite"
+				>
+					{#each blocks as block (block.id)}
+						<div class="space-y-1">
+							{#each block.lines as line, idx (`${block.id}-${idx}`)}
+								{#if line.kind === "cmd"}
+									<div class="flex items-start gap-2 break-all">
+										<span class="text-[var(--primary)] font-semibold shrink-0">
+											yangyus8@arch:~$
+										</span>
+										<span class="text-zinc-100">{line.text}</span>
+									</div>
+								{:else if line.kind === "service"}
+									<div class="flex flex-wrap items-baseline gap-x-2">
+										<span class="text-emerald-400">●</span>
+										<span class="text-zinc-100 font-semibold">{line.name}</span>
+										<span class="text-zinc-400">— {line.desc}</span>
+									</div>
+								{:else if line.kind === "kv"}
+									<div class="flex items-start gap-2">
+										<span class="w-[4.8rem] shrink-0 text-right text-zinc-400">
+											{line.key}
+										</span>
+										<span class={`min-w-0 break-words ${getValueToneClass(line.tone)}`}>
+											{line.value}
+										</span>
+									</div>
+								{:else if line.kind === "log"}
+									<div class="text-xs leading-5 break-words">
+										<span class="text-zinc-500 mr-2">{line.prefix}</span>
+										<span class="text-zinc-300">{line.text}</span>
+									</div>
+								{:else if line.kind === "del"}
+									<div class="px-2 py-0.5 rounded bg-rose-500/12 text-rose-300 break-words">
+										{line.text}
+									</div>
+								{:else if line.kind === "ins"}
+									<div class="px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-300 break-words">
+										{line.text}
+									</div>
+								{:else if line.kind === "warn"}
+									<div class="text-amber-300 break-words">{line.text}</div>
+								{:else if line.kind === "plain"}
+									<div class="text-zinc-200 break-words">{line.text}</div>
+								{:else}
+									<div class="h-1"></div>
+								{/if}
+							{/each}
 						</div>
-					{:else if line.kind === "service"}
-						<div class="flex flex-wrap items-baseline gap-x-2">
-							<span class="text-emerald-400">●</span>
-							<span class="text-zinc-100 font-semibold">{line.name}</span>
-							<span class="text-zinc-400">— {line.desc}</span>
-						</div>
-					{:else if line.kind === "kv"}
-						<div class="flex items-start gap-2.5">
-							<span class="w-[5.25rem] shrink-0 text-right text-zinc-400">
-								{line.key}
-							</span>
-							<span class={`min-w-0 break-words ${getValueToneClass(line.tone)}`}>
-								{line.value}
-							</span>
-						</div>
-					{:else if line.kind === "log"}
-						<div class="text-xs leading-6 break-words">
-							<span class="text-zinc-500 mr-2">{line.prefix}</span>
-							<span class="text-zinc-300">{line.text}</span>
-						</div>
-					{:else if line.kind === "del"}
-						<div class="px-2 py-0.5 rounded bg-rose-500/12 text-rose-300 break-words">
-							{line.text}
-						</div>
-					{:else if line.kind === "ins"}
-						<div class="px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-300 break-words">
-							{line.text}
-						</div>
-					{:else if line.kind === "warn"}
-						<div class="text-amber-300 break-words">{line.text}</div>
-					{:else if line.kind === "plain"}
-						<div class="text-zinc-200 break-words">{line.text}</div>
-					{:else}
-						<div class="h-1.5"></div>
-					{/if}
-				{/each}
+					{/each}
+				</div>
+
+				<!-- Quick commands -->
+				<div class="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-white/10 bg-black/15">
+					{#each QUICK_COMMANDS as cmd (cmd)}
+						<button
+							type="button"
+							on:click={() => void runCommand(cmd)}
+							class="quick-cmd-btn px-2 py-0.5 rounded text-[11px] text-zinc-300 bg-white/5 border border-white/10 transition cursor-pointer"
+						>
+							{cmd}
+						</button>
+					{/each}
+				</div>
+
+				<!-- Interactive input -->
+				<form
+					on:submit|preventDefault={handleSubmit}
+					class="flex items-center gap-2 px-3 py-2 border-t border-white/10 bg-black/25 text-[12.5px]"
+				>
+					<span class="text-[var(--primary)] font-semibold shrink-0 select-none">
+						yangyus8@arch:~$
+					</span>
+					<input
+						bind:this={inputEl}
+						bind:value={commandInput}
+						on:keydown={handleKeydown}
+						type="text"
+						autocomplete="off"
+						autocapitalize="off"
+						spellcheck="false"
+						aria-label="输入终端命令"
+						placeholder="help 查看命令 · Tab 补全"
+						class="w-full min-w-0 bg-transparent text-zinc-100 placeholder:text-zinc-500 outline-none border-none"
+					/>
+				</form>
 			</div>
-		{/each}
-	</div>
-
-	<!-- Quick commands -->
-	<div class="flex flex-wrap items-center gap-1.5 px-3.5 py-2 border-t border-white/10 bg-black/15">
-		{#each QUICK_COMMANDS as cmd (cmd)}
+		{:else}
 			<button
 				type="button"
-				on:click={() => void runCommand(cmd)}
-				class="quick-cmd-btn px-2 py-0.5 rounded text-xs text-zinc-300 bg-white/5 border border-white/10 transition cursor-pointer"
+				on:click={() => void openTerminal()}
+				aria-label="打开悬浮终端"
+				class="ops-launcher fixed bottom-5 right-5 z-[45] flex items-center gap-2.5 px-3.5 py-2.5 rounded-full shadow-xl border border-white/15 text-xs text-zinc-200 transition cursor-pointer hover:scale-[1.03] active:scale-[0.98]"
+				style="background: var(--codeblock-bg);"
 			>
-				{cmd}
+				<span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+					<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
+					<span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
+				</span>
+				<span class="text-[var(--primary)] font-semibold">&gt;_</span>
+				<span class="opacity-90">yangyus8.service</span>
+				<span class="text-[11px] text-zinc-400 pl-1 border-l border-white/15">
+					打开终端
+				</span>
 			</button>
-		{/each}
+		{/if}
 	</div>
-
-	<!-- Interactive input -->
-	<form
-		on:submit|preventDefault={handleSubmit}
-		class="flex items-center gap-2 px-3.5 py-2.5 border-t border-white/10 bg-black/25 text-[13px]"
-	>
-		<span class="text-[var(--primary)] font-semibold shrink-0 select-none">
-			yangyus8@arch:~$
-		</span>
-		<input
-			bind:this={inputEl}
-			bind:value={commandInput}
-			on:keydown={handleKeydown}
-			type="text"
-			autocomplete="off"
-			autocapitalize="off"
-			spellcheck="false"
-			aria-label="输入终端命令"
-			placeholder="输入 help 查看命令，支持 Tab 补全与 ↑/↓ 历史"
-			class="w-full min-w-0 bg-transparent text-zinc-100 placeholder:text-zinc-500 outline-none border-none"
-		/>
-	</form>
-</div>
+{/if}
 
 <style>
-	.ops-terminal {
+	.ops-terminal,
+	.ops-launcher {
 		font-family:
 			"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco,
 			Consolas, "Liberation Mono", "Courier New", monospace;
+	}
+
+	.ops-launcher:hover {
+		border-color: color-mix(in oklch, var(--primary) 60%, transparent);
 	}
 
 	.quick-cmd-btn:hover {
