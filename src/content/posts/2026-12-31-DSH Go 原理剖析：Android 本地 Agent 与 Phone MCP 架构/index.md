@@ -2,7 +2,7 @@
 title: "DSH Go 原理剖析：Android 本地 Agent 与 Phone MCP 架构"
 urlSlug: 'dsh-go-android-local-agent-phone-mcp-architecture'
 published: 2026-12-31
-description: '基于开源项目 ccch1mneyyy/dsh-Go 的公开架构文档与源码，结合 Android 16 实机诊断日志，拆解其在移动端本地运行 Ubuntu/Node Agent 引擎（tawcroot 与 PRoot）、通过抽象 Unix Socket 注入 Phone MCP，以及无障碍操控、SafetyGate 安全门控与独立 android_shell 通道的设计原理。'
+description: '结合 ccch1mneyyy/dsh-Go 的公开架构文档与源码，以及一台 Android 16 平板的实机诊断记录，用通俗方式拆解 DSH Go 如何在手机本地跑起 Ubuntu/Node Agent、把系统能力接成 Phone MCP，以及无障碍操控与 android_shell 的权限边界。'
 image: ''
 author: ''
 tags: ['DSH Go', 'AI Agent', 'MCP', 'Android', 'tawcroot', '架构解析']
@@ -11,127 +11,119 @@ draft: false
 lang: 'zh_CN'
 ---
 
-## 目标与结论
+在 Android 平板上把 AI Agent 和系统底层完全打通之后，我回头核对了一下整条链路，发现其实很容易把两件事混在一起：哪些是 **[DSH Go](https://github.com/ccch1mneyyy/dsh-Go)**（`ccch1mneyyy/dsh-Go`，AGPL-3.0）自己已经做好了，哪些是我后来用 KernelSU 和 Shizuku 接上去的。
 
-本文基于开源项目 [DSH Go](https://github.com/ccch1mneyyy/dsh-Go)（`ccch1mneyyy/dsh-Go`，AGPL-3.0）的公开架构文档与 Kotlin 宿主源码，结合一台 Android 16（SDK 36，`arm64-v8a`）平板的实机诊断快照，拆解 **DSH Go 本身**是如何把编码 Agent 放进 Android 本地、并安全地连上操作系统能力的。
+这篇先单独拆解 `DSH Go` 本身的设计。依据来自它的公开文档、Android 宿主源码，以及一台 Android 16（SDK 36，`arm64-v8a`）平板的实机诊断日志。先放整体结论，它主要解决了三件事：
 
-核心机制可以概括为三层：
+1. **在 Android 里跑起完整 Linux 环境**：靠 `tawcroot`（失败时退回 PRoot），在 App 私有目录里启动 Ubuntu 24.04 + Node.js 24，再拉起本地 `dsh web` 服务。
+2. **让容器里的 AI 能安全调用手机能力**：每次启动动态写入三个小文件，经本机抽象 Unix Socket 把 Android 原生能力接成 `phone` MCP，不用重打包整个系统镜像。
+3. **把“点界面”和“跑系统命令”彻底拆开**：无障碍操作走 `SafetyGate` 规则门控，`android_shell` 则是单独开关、单独确认、权限互不继承的独立通道。
 
-1. **本地 Linux 引擎**：通过 `tawcroot`（失败时可回退至 PRoot）在 App 私有目录里运行 Ubuntu 24.04 + Node.js 24 环境，拉起本地 `dsh web` 服务。
-2. **动态 `phone` MCP 注入**：每次正常启动时往 rootfs 写入轻量 `relay.cjs`、`phone.patch.yml` 与一次性 `bridge.json`，经抽象 Unix Socket 桥接 Android 原生能力，无需重打包 rootfs。
-3. **UI 与 Shell 权限隔离**：无障碍界面操控受 `SafetyGate` 门控；原生 Android 命令通道 `android_shell` 独立开关、独立授权，免确认规则互不继承。
-
-## 整体分层架构
+## 一张图看懂分层
 
 ```text
-Flutter 共享界面 (app/lib)
+聊天界面 (Flutter)
         │
-        ▼  MethodChannel / EventChannel (dsh/*)
+        ▼  应用内通道 (dsh/*)
 Android 原生宿主 (Kotlin: DshFlutterEngine)
-   ├── 1. 拉起本地 Linux 容器 (libtawcroot.so / PRoot fallback)
+   ├── 1. 拉起本地 Linux 环境 (tawcroot / PRoot 回退)
    │        └── Ubuntu 24.04.5 + Node 24.22.3 + dsh web (127.0.0.1:3080)
-   │             ├── 绑定挂载 /sdcard、/storage、/system、/apex、/proc、/sys
-   │             ├── 跟随 Wi-Fi 自动同步 /etc/resolv.conf
-   │             └── 注入 --patch /opt/dsh-app/phone/phone.patch.yml
+   │             ├── 挂入 /sdcard 等目录，随 Wi-Fi 自动同步 DNS
+   │             └── 启动时挂载 phone.patch.yml
    │
-   └── 2. 监听抽象 Unix Socket: @dsh-app.phone.<nonce>
+   └── 2. 监听本机抽象 Socket: @dsh-app.phone.<nonce>
             ▲
-            │  stdio ⇄ Unix Socket (relay.cjs)
+            │  relay.cjs (stdio ⇄ Socket 转发)
             ▼
        PhoneCore / SafetyGate
-         ├── a11y/       PhoneA11yService (读屏、点击、输入、悬浮控制岛)
-         ├── background/ Android 14+ 特权虚拟屏 (Shizuku / Sui / Root / ADB)
-         └── shell/      PhoneAndroidShell (独立开关，原生 Android sh 执行)
+         ├── 无障碍操控  PhoneA11yService（读屏、点击、输入、悬浮条）
+         ├── 后台虚拟屏  Android 14+ 不打扰模式（可选）
+         └── 系统命令    PhoneAndroidShell（独立开关，走 Shizuku / ADB）
 ```
 
-> 文中 `<nonce>` 等标识为脱敏占位符；架构与类路径来自 `ccch1mneyyy/dsh-Go` 公开仓库。
+> 文中 `<nonce>` 是脱敏占位符；架构与类路径均对应 `ccch1mneyyy/dsh-Go` 公开仓库。
 
-## 一、本机 Linux 引擎：`tawcroot` 与 Ubuntu rootfs 如何落地 Android
+## 一、怎么在没 Root 的 Android 上跑起 Ubuntu 和 Node？
 
-### 1. 分层运行时与增量升级
+### 1. 应用自带分层运行时，升级不覆盖工具
 
-Android 端（`v2.3.3`）内置 `rootfs-arm64-v8a.tar.xz`（压缩约 `201 MB`，解压约 `943 MB`），包含 `Ubuntu 24.04.5`、`Node 24.22.3`、`pnpm 11.28.5` 以及 `dsh 0.3.0-rc.2`。应用升级引擎时只替换 App 管理的运行时层（`dsh`、Node、pnpm 与桥接目录），会保留用户自己安装的 `apt` / `npm` / `pip` 工具、配置和 `/root/workspace`。
+按常理，Android 并不是标准 Linux 发行版，直接装 Node.js 和各种命令行工具很麻烦。`DSH Go`（`v2.3.3`）的做法是内置一份 `Ubuntu 24.04.5` 基础镜像（压缩约 `201 MB`，解压约 `943 MB`），里面打包好了 `Node 24.22.3`、`pnpm 11.28.5` 和 `dsh 0.3.0-rc.2`。
 
-### 2. `tawcroot` 启动加速与 PRoot 回退
+升级 App 时，它只替换自己托管的运行时层（引擎、Node、pnpm 和桥接脚本），平时在容器里装的 `apt`、`npm`、`pip` 工具以及 `/root/workspace` 都会保留。
 
-实机诊断显示默认启动方式为 **`tawcroot`**（`libtawcroot.so`），由上游 [wmww/tawc](https://github.com/wmww/tawc) 的 C 源码经 Android NDK（`androidApi: 29`）编译而来，并叠加了两处补丁（`bind-aware-oracle.diff` 与 `shm-bind-precedence.diff`）：
+### 2. 为什么默认用 `tawcroot` 而不是 PRoot？
 
-- **定位**：在免 Root 的 Android 上用独立的 C 用户态路径/系统调用虚拟化层替代传统 PRoot，降低 Node.js 与文件操作开销。
-- **回退机制**：若 `tawcroot` 触发明确的启动器故障，DSH Go 会保留兼容路径回退至内置 `PRoot`（`5.1.107.105`），也可在诊断页手动关闭加速进行对比排查。
+在没 Root 的手机上不能直接 `chroot`，传统方案一般用 PRoot 拦系统调用来“骗过” Linux 程序，让它以为自己跑在标准 Ubuntu 里；但 Node.js 启动和读写大量小文件时，PRoot 的性能损耗会比较明显。
 
-### 3. 宿主环境桥接（挂载与 DNS）
+实机诊断里，`DSH Go` 默认启用的是 **`tawcroot`**（打包为 `libtawcroot.so`）。它基于开源项目 [wmww/tawc](https://github.com/wmww/tawc) 的 C 代码编译（针对 Android API 29 并叠加了少量绑定挂载与共享内存适配），思路和 PRoot 一样是在用户态做路径和系统调用虚拟化，但整体更轻量、启动更快。如果某台机型上 `tawcroot` 遇到启动故障，它会自动保留兼容路径回退到内置 `PRoot`（`5.1.107.105`），诊断页里也可以手动关掉做对照排查。
 
-从实机诊断日志可见，启动 `libtawcroot.so` 时宿主会完成两项关键衔接：
+### 3. 目录挂载、DNS 同步和 `.l2s` 硬链接目录
 
-- **目录挂载**：把 `/storage/emulated/0` 绑定到容器内 `/sdcard`，并挂载 `/storage`、`/system`、`/apex`、`/proc`、`/sys`、空目录覆盖 `/sys/fs/selinux` 及 `/dev/shm`。
-- **DNS 自动同步**：宿主监听 Android 网络变化，实时把当前网络 DNS 写入容器 `/etc/resolv.conf`（支持在诊断页手动指定最多 3 个 DNS 覆盖）；随后以 `dsh web --host 127.0.0.1 --port 3080 --no-open` 启动本地引擎。
+为了让容器内的工具用起来更像一台正常的开发机，宿主在启动时会顺手做好三件事：
 
-### 4. 硬链接模拟的实用注意（`/root/.l2s`）
+- **目录互通**：把平板的 `/storage/emulated/0` 挂到容器内 `/sdcard`，同时挂入 `/system`、`/apex`、`/proc`、`/sys` 和 `/dev/shm`（并给 `/sys/fs/selinux` 挂一个空目录，避免 Linux 程序误判）。
+- **DNS 自动跟随**：监听平板的网络切换，自动把当前 Wi-Fi 的 DNS 写进容器 `/etc/resolv.conf`（也能在诊断页手动指定最多 3 个 DNS）。随后在本地 `127.0.0.1:3080` 启动 `dsh web`。
+- **注意 `/root/.l2s` 目录**：PRoot 和 `tawcroot` 在 Android 文件系统上都靠 `/root/.l2s` 来模拟 Linux 硬链接，清理空间时不能删或改名它；另外在容器里用 `pnpm` 装依赖如果遇到硬链接报错，加上 `--config.package-import-method=copy` 改用复制模式即可。
 
-PRoot 与 `tawcroot` 都在用户态模拟 Linux 硬链接（实际文件存放在 `/root/.l2s`）：
+## 二、容器里的 AI 怎么“摸到” Android 系统？
 
-- 日常清理空间时**不能**删除或改名 `/root/.l2s`，否则会导致插件和依赖损坏；
-- 在容器内用 `pnpm` 安装依赖时，遇到硬链接兼容问题可直接传 `--config.package-import-method=copy`。
+本地容器和 Android 原生世界其实是隔开的——Ubuntu 里的 Node 进程本身既不能读 Android 屏幕，也不能调系统服务。如果每次改个手机工具都要重新打包 900 MB 多的 rootfs，维护起来太笨重了。
 
-## 二、跨边界通信：`PhoneGuest` 如何把 Android 能力注入为 `phone` MCP
+`DSH Go`（`PhoneGuest.kt`）的做法非常巧：**每次正常启动引擎时，现场往容器里写三个小文件**：
 
-DSH Go 没有为了接入手机工具去重打包整个 Ubuntu rootfs，而是在**每次正常启动引擎时**由 `PhoneGuest.kt` 动态写入 3 个文件：
-
-| 容器内路径 | 权限 / 形式 | 作用 |
+| 容器内路径 | 权限 / 形式 | 通俗作用 |
 | :--- | :--- | :--- |
-| `/opt/dsh-app/phone/relay.cjs` | 轻量 Node 转发脚本 | 仅做 `stdio ⇄ bridge socket` 透传，不硬编码工具定义 |
-| `/opt/dsh-app/phone/phone.patch.yml` | `--patch` 覆盖配置 | 紧跟 `--patch /etc/dsh-app/dsh-web.patch.yml` 挂载，在根配置注册 `@deepseek-ai/dsh-mcp-client`（服务名 `phone`），让所有 Agent 预设自动继承 `mcp__phone__*` 工具 |
-| `/var/lib/dsh-app/phone/bridge.json` | `0600` | 保存本次启动的抽象 Unix Socket 名（`@dsh-app.phone.<nonce>`）与鉴权令牌 |
+| `/opt/dsh-app/phone/relay.cjs` | 轻量 Node 脚本 | 纯“传话筒”，只负责把标准输入输出和本机 Socket 对接起来，不写死工具列表 |
+| `/opt/dsh-app/phone/phone.patch.yml` | `--patch` 配置补丁 | 启动 `dsh web` 时叠加加载，把 `phone` 注册为根级 MCP 服务，让所有对话预设直接拿到 `mcp__phone__*` 工具 |
+| `/var/lib/dsh-app/phone/bridge.json` | `0600` | 记录这一次启动的随机抽象 Socket 名（`@dsh-app.phone.<nonce>`）和令牌 |
 
-这种设计有三个明显优点：
+可以这么理解：`relay.cjs` 像一根临时网线，`phone.patch.yml` 负责给 AI 插上网线，`bridge.json` 就是这次通话的门牌号和暗号。
 
-- **零重启重打包**：Android 端升级工具或契约后，重启引擎即可生效，不必重建 900 MB+ 的 rootfs。
-- **仅本机可达**：通信走带随机后缀与 token 的抽象 Unix Socket，不暴露额外的 TCP 监听端口。
-- **安全模式干净剥离**：进入安全模式时，宿主既不传 `--patch phone.patch.yml`，也会删除 `bridge.json`。而在正常模式下即便关闭「手机操控」总开关，桥接仍会保留只读的 `diagnostics` 诊断工具，其他操控和命令调用一律在原生层拒绝。
+这样做带来的好处很直接：
 
-## 三、UI 操控与安全边界：`PhoneA11yService`、`SafetyGate` 与后台虚拟屏
+- **不暴露网络端口**：走的是带随机后缀和令牌的本机抽象 Unix Socket，不开额外 TCP 端口。
+- **改工具不用重做镜像**：App 升级后重启一次引擎，新工具契约就跟着生效。
+- **安全模式能干净摘除**：安全模式直接不加载 `phone.patch.yml` 并删掉 `bridge.json`；正常模式下即便关掉「手机操控」总开关，桥接也只留一个只读的 `diagnostics` 诊断入口，操控和命令调用都会被原生层拦下来。
+
+## 三、AI 怎么安全地看屏幕、点按钮？
 
 ### 1. 无障碍服务（`PhoneA11yService`）
 
-启用系统无障碍后，`PhoneA11yService` 提供控件树读取（`screen`）、点击/输入/滚动/按键、应用枚举与启动，以及有界的批量计划 `run`（支持 `expect` 后置条件、`optional` 跳过不存在的可选弹窗和 `collect` 列表翻页收集，但不提供任意脚本语言或循环）。配合悬浮控制岛（胶囊 / 卡片 / 小球三种形态），任务可随时暂停、插话或停止，熄屏也会自动触发停止。
+打开系统无障碍后，`DSH Go` 就能拿到当前页面的控件树（`screen`），执行点击、输入、滚动、按键和打开应用。
 
-### 2. `SafetyGate` 安全不变量
+对于一连串确定性动作，它还提供了一个有界的 `run` 批量执行接口：可以写简单的后置检查（`expect`）、跳过不存在的弹窗（`optional`）和列表翻页收集（`collect`），但它刻意没做成任意脚本语言或死循环，降低失控风险。任务运行时顶部会有悬浮控制条（胶囊 / 卡片 / 小球），随时能暂停、插话或停止，熄屏也会自动中止。
 
-- **数据与指令隔离**：屏幕文字、截图和应用列表始终被视为不可信数据，不能构成操作授权。
-- **默认硬拦截**：支付、银行类应用默认「不碰」；微信等通讯应用默认每步确认；密码、验证码、付款和系统设置默认交还用户手动操作（`handoff`）。
-- **截图标注与坐标点按保护**：即使开启了「始终免确认」，当页面读不到控件、只能依据截图坐标发起点按/滑动时，仍需逐次人工确认。
+### 2. `SafetyGate`：把“AI 可能犯错”当成前提
 
-### 3. 可选的后台虚拟屏（不打扰模式）
+让模型直接操作手机，最怕被网页或聊天记录里的文字误导，或者手滑误点付款。`SafetyGate` 里有几条硬规则：
 
-在 Android 14（API 34+）上，DSH Go 还支持在不打扰主屏的情况下建立后台虚拟屏。该模块定义了统一的 `privileged.mode` 传输层，支持由用户显式选择 `shizuku`、`sui`、`root` 或自配对 `adb`（默认关闭，不会自动提权）。
+- **屏幕内容只当数据，不当授权**：界面文字、截图和应用列表不能用来绕过确认。
+- **敏感场景默认交还本人**：银行和支付类 App 默认「不碰」，微信等通讯软件默认每步确认，密码、验证码、付款和系统设置默认停下来等本人操作（`handoff`）。
+- **看不清控件就必须逐次问**：哪怕手动开了「始终免确认」，只要当前页面读不到控件树、只能靠截图坐标去点按或滑动，依然要人工点一次确认。
 
-## 四、`android_shell` 独立命令通道与权限隔离设计
+此外，在 Android 14（API 34+）上还可选「不打扰模式」（后台虚拟屏），支持由用户显式选择 `shizuku`、`sui`、`root` 或自配对 `adb` 通道来建屏，避免抢占主屏。
 
-与 UI 操控不同，`android_shell`（源码见 `PhoneAndroidShell.kt`）允许 Agent 执行**非交互式原生 Android `sh` 命令**，与容器里的 Ubuntu `bash` 完全隔离（不继承工作目录、PATH 或环境变量）。
+## 四、`android_shell`：和“点屏幕”彻底隔离的命令行通道
 
-它的核心安全边界包括：
+除了点界面，`DSH Go`（`PhoneAndroidShell.kt`）还留了一条 `android_shell` 通道，用来跑**非交互式的原生 Android `sh` 命令**。它和容器里的 Ubuntu `bash` 没有任何继承关系（工作目录、环境变量、`PATH` 都是分开的）。
 
-1. **默认关闭、后端不由模型决定**：必须在 App 设置里单独开启，执行通道（`Shizuku` / `自连 ADB` / 可选 `Root` 插件）只能由用户选择，模型参数里没有切换后端的入口。
-2. **输入与资源硬限制**：
-   - 拒绝不可见控制符及 Unicode 双向覆盖字符（如 `0x202a–0x202e`、`0x2066–0x2069`）；
-   - 命令上限 `2048` UTF-8 字节，超时 `100–60000 ms`（默认 `30s`），输出截断上限 `64 KiB`；
-   - 不支持交互式终端、二进制传输或持久后台任务。
-3. **授权作用域严格隔离**：
-   - 屏幕操作的「本任务免确认」与「始终允许」**完全不适用于 `android_shell`**；
-   - 原生确认卡明确列出 **通道名（`backend`）、实际 `UID` 和完整命令**；
-   - 即使点选「本轮允许」，内部授权键也是 `android-shell:<backend>:<uid>`——只要切换了通道、变了 UID 或开始新一轮对话，授权立即失效。
-4. **未 Root 设备的权限上限**：普通用户通过无线调试自连 ADB 或无线模式 Shizuku 接入时，只能拿到 `uid=2000 (shell)`，适合执行 `settings`、`pm`、`dumpsys` 等常规指令，但无权读写 `/data/adb/`、KernelSU 模块或 `iptables`。
+为了防止一条命令把系统改坏，它加了四道硬约束：
 
-## 五、能力归属速查与总结
+1. **默认关闭，通道不由模型选**：必须在 App 设置里手动打开并指定通道（`Shizuku`、`自连 ADB` 或可选的 `Root` 插件），模型传参数时没法自己切通道。
+2. **命令与资源有边界**：自动拒绝隐藏控制符和双向覆盖字符（防止确认框里看到的命令和实际执行的文本视觉不一致）；单条命令上限 `2048` 字节，超时 `30s`（最长 `60s`），输出最多返回 `64 KiB`，不支持交互终端或持久后台任务。
+3. **免确认规则互不继承**：屏幕操作的「始终允许」和「本任务免确认」对 `android_shell` 完全无效。确认弹窗会明明白白列出**通道名、实际 `UID` 和完整命令**；即使选了「本轮允许」，底层也是按 `android-shell:<backend>:<uid>` 记录的——换个通道、换个 UID 或者开新一轮对话，之前的授权立刻作废。
+4. **未 Root 设备的权限上限**：普通设备上靠无线调试自连 ADB 或无线模式 Shizuku 接入，拿到的都是 `uid=2000 (shell)`——能查 `settings`、`pm`、`dumpsys`，但碰不到 `/data/adb/`、KernelSU 模块或 `iptables`。
 
-把整条链路拆开看，很容易分清哪些是 `DSH Go` 原生做好的，哪些属于系统权限或外部提权：
+## 五、能力归属速查
 
-| 能力 | 实现方 | 默认权限 / 边界 |
+把上面四层放在一张表里，哪些功能是 `DSH Go` 自带的、哪些要靠系统开关或外部 Root 就一目了然了：
+
+| 能力 | 归属 | 默认权限 / 边界 |
 | :--- | :--- | :--- |
-| 本地 Ubuntu + Node + `dsh web`（`tawcroot` / PRoot） | `DSH Go` 原生实现 | App 私有目录运行，挂载 `/sdcard` |
-| `@dsh-app.phone.<nonce>` MCP 桥接与 `diagnostics` | `DSH Go` 原生实现 | 仅本机抽象 Socket + 令牌 |
-| 读屏、点击、输入与 `SafetyGate` 门控 | `DSH Go` 原生实现 + 用户开启无障碍 | 受应用名单、硬规则与确认卡约束 |
-| `android_shell` 框架与 Shizuku / ADB 适配 | `DSH Go` 原生实现 + 用户显式开启 | 默认关闭；普通设备上限为 `uid=2000 (shell)` |
-| 免无线调试常驻 + `uid=0` 管理底层模块 | 外部 Root 环境（如 KernelSU + Root 启动 Shizuku） | 不在 App 默认能力内，需自行配置并严格核对确认卡 |
+| 本地 Ubuntu + Node + `dsh web`（`tawcroot` / PRoot） | `DSH Go` 原生实现 | 仅在 App 私有目录运行，挂载 `/sdcard` |
+| `@dsh-app.phone.<nonce>` MCP 桥接与 `diagnostics` | `DSH Go` 原生实现 | 仅本机抽象 Socket + 一次性令牌 |
+| 读屏、点击、输入与 `SafetyGate` 门控 | `DSH Go` 原生实现 + 手动开启无障碍 | 受应用名单、硬规则与确认卡约束 |
+| `android_shell` 框架与 Shizuku / ADB 适配 | `DSH Go` 原生实现 + 手动显式开启 | 默认关闭；普通设备上限 `uid=2000 (shell)` |
+| 免无线调试常驻 + `uid=0` 管底层模块 | 外部 Root 环境（如 KernelSU + Root 启动 Shizuku） | 需自行搭建，同样受确认卡逐次约束 |
 
-总体来看，`DSH Go` 把“在手机本地运行完整 Agent”和“跨进程安全桥接 Android 原生能力”这两件最难的基础设施封装得相当干净，既让普通用户在免 Root 状态下就能安全使用，也为已 Root 的折腾玩家留下了可审计、可随时撤销的 `android_shell` 扩展口。下一步如果你希望让平板上的 Agent 进一步具备免无线调试、可排查 `/data/adb/` 与网络模块的 `uid=0` 能力，则需要结合 KernelSU 与 Root 模式 Shizuku 来搭接（将在配套实战篇中单独展开）。
+把整条链路拆到这一层，边界就很清楚了：`DSH Go` 负责的是“在手机本地跑起 Agent 环境 + 用可审计的方式把系统能力接进来”，默认权限安全克制，上限停在 `uid=2000`。要想再往前一步，让平板在不开无线调试的前提下常驻并能排查 `/data/adb/`、网络模块和 `iptables`，才轮到 KernelSU 和 Root 模式的 Shizuku 出场——具体的配置过程和踩坑记录放在配套的实战篇里单独写。
