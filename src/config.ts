@@ -59,12 +59,26 @@ export const siteConfig: SiteConfig = {
 		},
 	},
 	favicon: [
-		// 将此数组留空即可使用默认 favicon
-		// {
-		// src: '/favicon/icon.png',    // favicon 路径，相对于 /public 目录
-		// theme: 'light',              // 可选：'light' 或 'dark'，仅在浅色与深色模式使用不同 favicon 时设置
-		// sizes: '32x32',              // 可选：favicon 尺寸，仅在存在不同尺寸 favicon 时设置
-		// }
+		{
+			src: "/favicon/favicon-16.png",
+			type: "image/png",
+			sizes: "16x16",
+		},
+		{
+			src: "/favicon/favicon-32.png",
+			type: "image/png",
+			sizes: "32x32",
+		},
+		{
+			src: "/favicon.svg",
+			type: "image/svg+xml",
+			sizes: "any",
+		},
+		{
+			src: "/favicon/apple-touch-icon.png",
+			rel: "apple-touch-icon",
+			sizes: "180x180",
+		},
 	],
 };
 
