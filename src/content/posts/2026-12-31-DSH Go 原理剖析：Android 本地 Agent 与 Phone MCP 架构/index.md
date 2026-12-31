@@ -11,9 +11,9 @@ draft: false
 lang: 'zh_CN'
 ---
 
-12 月 31 日复盘 Android 16 平板上的 AI Agent 接入链路时，我先把 [DSH Go](https://github.com/ccch1mneyyy/dsh-Go)（AGPL-3.0）本身自带的能力，和后来在系统侧用 KernelSU、Shizuku 额外接出来的 Root 通道分开看。
+在已 Root 的 Android 平板上接入本地 AI Agent 时，整条链路往往混着两部分能力：一部分是 [DSH Go](https://github.com/ccch1mneyyy/dsh-Go)（AGPL-3.0）原生提供的运行环境和系统桥接，另一部分是系统侧用 KernelSU、Shizuku 额外接出来的 Root 通道。
 
-本文只梳理 DSH Go 原生负责的这一段，依据是项目公开文档、Android 宿主源码，以及这台 `arm64-v8a` 平板（运行 `v2.3.3`）的实机诊断记录。它在 Android 上实际分成四段：本地 Linux 运行环境、进程间 `phone` MCP 桥接、无障碍界面操控，以及独立的 `android_shell` 命令通道。
+本文只梳理 DSH Go 原生负责的这一段，依据是项目公开文档、Android 宿主源码，以及一台 Android 16（`arm64-v8a`）平板上 `v2.3.3` 版本的实机诊断记录。它在 Android 上分成四段：本地 Linux 运行环境、进程间 `phone` MCP 桥接、无障碍界面操控，以及独立的 `android_shell` 命令通道。
 
 ```text
 Flutter 界面 (app/lib)
