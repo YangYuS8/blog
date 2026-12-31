@@ -2,9 +2,13 @@
 
 import { getEntry, render } from "astro:content";
 import Markdown from "@components/misc/Markdown.astro";
+import OpsTerminal from "@components/OpsTerminal.svelte";
+import getReadingTime from "reading-time";
+import pkg from "../../package.json";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
 import MainGridLayout from "../layouts/MainGridLayout.astro";
+import { getCategoryList, getSortedPosts } from "../utils/content-utils";
 
 const aboutPost = await getEntry("spec", "about");
 
@@ -13,13 +17,86 @@ if (!aboutPost) {
 }
 
 const { Content } = await render(aboutPost);
+
+const posts = await getSortedPosts();
+const categories = await getCategoryList();
+const postCount = posts.length;
+const totalWords = posts.reduce(
+	(sum, post) => sum + getReadingTime(post.body ?? "").words,
+	0,
+);
+const totalWordsText =
+	totalWords >= 10000
+		? `${(totalWords / 10000).toFixed(1)} 万字`
+		: `${totalWords.toLocaleString("en-US")} 字`;
+const topCategories = [...categories]
+	.sort((a, b) => b.count - a.count)
+	.slice(0, 3)
+	.map(({ name, count }) => ({ name, count }));
+
+const dateFormatter = new Intl.DateTimeFormat("sv-SE", {
+	timeZone: "Asia/Shanghai",
+});
+const monthDayFormatter = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "2-digit",
+	timeZone: "Asia/Shanghai",
+});
+const latestPostDate = posts[0]?.data.published
+	? dateFormatter.format(new Date(posts[0].data.published))
+	: "";
+const now = new Date();
+const buildDate = dateFormatter.format(now);
+const buildMonthDay = monthDayFormatter.format(now);
+const astroVersion = pkg.dependencies.astro.replace(/^[^0-9]*/, "");
+const topCategory = topCategories[0];
 ---
-<MainGridLayout title={i18n(I18nKey.about)} description="关于杨与S8：AI Agent 平台与基础设施工程实践、Linux 折腾与开源项目记录。">
-    <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-        <div class="card-base z-10 px-9 py-6 relative w-full ">
-            <Markdown class="mt-2">
-                <Content />
-            </Markdown>
-        </div>
-    </div>
+<MainGridLayout
+	title={i18n(I18nKey.about)}
+	description="关于杨与S8：一颗运维的心、AI Agent 平台与基础设施工程实践、Linux 折腾与开源项目记录。"
+>
+	<div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
+		<div class="card-base z-10 px-6 md:px-9 py-6 relative w-full">
+			<h1 class="text-3xl font-bold text-black/90 dark:text-white/90 mb-5">About</h1>
+			<div class="mb-5">
+				<OpsTerminal
+					client:load
+					{postCount}
+					{totalWordsText}
+					{topCategories}
+					{latestPostDate}
+					{buildDate}
+					{buildMonthDay}
+					{astroVersion}
+				/>
+			</div>
+			<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-7 text-xs">
+				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
+					<div class="text-black/45 dark:text-white/45 mb-0.5">公开笔记</div>
+					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{postCount} 篇</div>
+				</div>
+				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
+					<div class="text-black/45 dark:text-white/45 mb-0.5">累计字数</div>
+					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{totalWordsText}</div>
+				</div>
+				<div
+					class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)] min-w-0"
+					title={topCategory ? `${topCategory.name}（${topCategory.count} 篇）` : ""}
+				>
+					<div class="text-black/45 dark:text-white/45 mb-0.5">高频主题</div>
+					<div class="text-sm font-semibold text-black/85 dark:text-white/85 truncate">
+						{topCategory ? topCategory.name : "-"}
+					</div>
+				</div>
+				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
+					<div class="text-black/45 dark:text-white/45 mb-0.5">最近构建</div>
+					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{buildDate}</div>
+					<div class="text-[11px] text-black/40 dark:text-white/40 mt-0.5">Astro {astroVersion}</div>
+				</div>
+			</div>
+			<Markdown class="mt-2">
+				<Content />
+			</Markdown>
+		</div>
+	</div>
 </MainGridLayout>
