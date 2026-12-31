@@ -6,6 +6,8 @@ type CategoryItem = {
 	count: number;
 };
 
+type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
 type LineItem =
 	| { kind: "cmd"; text: string }
 	| { kind: "service"; name: string; desc: string }
@@ -74,6 +76,8 @@ const AUTOCOMPLETE_COMMANDS = [
 const MAX_BLOCKS = 10;
 const EDGE_MARGIN = 8;
 const TOP_SAFE_OFFSET = 76;
+const MIN_WIDTH = 360;
+const MIN_HEIGHT = 280;
 
 export let postCount: number;
 export let totalWordsText: string;
@@ -94,15 +98,65 @@ let activeOnPage = false;
 let isOpen = false;
 let isExpanded = false;
 let hasCustomPosition = false;
+let hasCustomSize = false;
 let isDragging = false;
+let isResizing = false;
+let resizeDir: ResizeDir | null = null;
 let posX = 0;
 let posY = 0;
+let winWidth = 680;
+let winHeight = 460;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
+let resizeStartClientX = 0;
+let resizeStartClientY = 0;
+let resizeStartX = 0;
+let resizeStartY = 0;
+let resizeStartW = 0;
+let resizeStartH = 0;
 
 let outputEl: HTMLDivElement | undefined;
 let inputEl: HTMLInputElement | undefined;
 let windowEl: HTMLDivElement | undefined;
+
+$: windowStyle = getWindowStyle(
+	hasCustomPosition,
+	posX,
+	posY,
+	hasCustomSize,
+	winWidth,
+	winHeight,
+	isExpanded,
+);
+
+function getWindowStyle(
+	customPos: boolean,
+	x: number,
+	y: number,
+	customSize: boolean,
+	width: number,
+	height: number,
+	expanded: boolean,
+): string {
+	const parts: string[] = [];
+	if (customPos) {
+		parts.push(`left: ${x}px`, `top: ${y}px`);
+	}
+	if (customSize) {
+		parts.push(`width: ${width}px`, `height: ${height}px`);
+	} else if (expanded) {
+		parts.push(
+			"width: min(calc(100vw - 1.5rem), 900px)",
+			"height: min(calc(100vh - 6rem), 640px)",
+		);
+	} else {
+		parts.push(
+			"width: min(calc(100vw - 1.5rem), 680px)",
+			"height: min(calc(100vh - 6.5rem), 460px)",
+		);
+	}
+	return parts.join("; ");
+}
 
 function isAboutPath(pathname: string): boolean {
 	return pathname.replace(/\/+$/, "") === "/about";
@@ -395,6 +449,25 @@ function getCommandLines(normalized: string, raw: string): LineItem[] {
 	];
 }
 
+function getViewportBounds(): {
+	minW: number;
+	minH: number;
+	maxW: number;
+	maxH: number;
+} {
+	const maxW = Math.max(240, window.innerWidth - EDGE_MARGIN * 2);
+	const maxH = Math.max(
+		220,
+		window.innerHeight - TOP_SAFE_OFFSET - EDGE_MARGIN,
+	);
+	return {
+		minW: Math.min(MIN_WIDTH, maxW),
+		minH: Math.min(MIN_HEIGHT, maxH),
+		maxW,
+		maxH,
+	};
+}
+
 function clampPosition(x: number, y: number, width: number, height: number) {
 	const maxX = Math.max(EDGE_MARGIN, window.innerWidth - width - EDGE_MARGIN);
 	const maxY = Math.max(
@@ -407,12 +480,21 @@ function clampPosition(x: number, y: number, width: number, height: number) {
 	};
 }
 
-function clampCurrentPosition(): void {
-	if (!windowEl || !hasCustomPosition) return;
-	const rect = windowEl.getBoundingClientRect();
-	const next = clampPosition(posX, posY, rect.width, rect.height);
-	posX = next.x;
-	posY = next.y;
+function clampCurrentGeometry(): void {
+	if (!windowEl) return;
+	const bounds = getViewportBounds();
+	if (hasCustomSize) {
+		winWidth = Math.min(Math.max(winWidth, bounds.minW), bounds.maxW);
+		winHeight = Math.min(Math.max(winHeight, bounds.minH), bounds.maxH);
+	}
+	if (hasCustomPosition) {
+		const rect = windowEl.getBoundingClientRect();
+		const width = hasCustomSize ? winWidth : rect.width;
+		const height = hasCustomSize ? winHeight : rect.height;
+		const next = clampPosition(posX, posY, width, height);
+		posX = next.x;
+		posY = next.y;
+	}
 }
 
 function handlePointerMove(event: PointerEvent): void {
@@ -458,36 +540,127 @@ function handleTitlePointerDown(event: PointerEvent): void {
 	window.addEventListener("pointercancel", stopDragging);
 }
 
+function handleResizeMove(event: PointerEvent): void {
+	if (!isResizing || !resizeDir) return;
+	const bounds = getViewportBounds();
+	const dx = event.clientX - resizeStartClientX;
+	const dy = event.clientY - resizeStartClientY;
+
+	let nextX = resizeStartX;
+	let nextY = resizeStartY;
+	let nextW = resizeStartW;
+	let nextH = resizeStartH;
+
+	if (resizeDir.includes("e")) {
+		const maxW = Math.max(
+			bounds.minW,
+			window.innerWidth - EDGE_MARGIN - resizeStartX,
+		);
+		nextW = Math.min(Math.max(resizeStartW + dx, bounds.minW), maxW);
+	}
+
+	if (resizeDir.includes("w")) {
+		const fixedRight = resizeStartX + resizeStartW;
+		const maxW = Math.max(bounds.minW, fixedRight - EDGE_MARGIN);
+		nextW = Math.min(Math.max(resizeStartW - dx, bounds.minW), maxW);
+		nextX = fixedRight - nextW;
+	}
+
+	if (resizeDir.includes("s")) {
+		const maxH = Math.max(
+			bounds.minH,
+			window.innerHeight - EDGE_MARGIN - resizeStartY,
+		);
+		nextH = Math.min(Math.max(resizeStartH + dy, bounds.minH), maxH);
+	}
+
+	if (resizeDir.includes("n")) {
+		const fixedBottom = resizeStartY + resizeStartH;
+		const maxH = Math.max(bounds.minH, fixedBottom - TOP_SAFE_OFFSET);
+		nextH = Math.min(Math.max(resizeStartH - dy, bounds.minH), maxH);
+		nextY = fixedBottom - nextH;
+	}
+
+	posX = nextX;
+	posY = nextY;
+	winWidth = nextW;
+	winHeight = nextH;
+}
+
+function stopResizing(): void {
+	if (!isResizing) return;
+	isResizing = false;
+	resizeDir = null;
+	if (typeof window !== "undefined") {
+		window.removeEventListener("pointermove", handleResizeMove);
+		window.removeEventListener("pointerup", stopResizing);
+		window.removeEventListener("pointercancel", stopResizing);
+	}
+}
+
+function handleResizePointerDown(event: PointerEvent, dir: ResizeDir): void {
+	if (event.button !== 0 && event.pointerType === "mouse") return;
+	if (!windowEl) return;
+
+	event.preventDefault();
+	event.stopPropagation();
+	stopDragging();
+
+	const rect = windowEl.getBoundingClientRect();
+	posX = rect.left;
+	posY = rect.top;
+	winWidth = rect.width;
+	winHeight = rect.height;
+	hasCustomPosition = true;
+	hasCustomSize = true;
+	isResizing = true;
+	resizeDir = dir;
+	resizeStartClientX = event.clientX;
+	resizeStartClientY = event.clientY;
+	resizeStartX = rect.left;
+	resizeStartY = rect.top;
+	resizeStartW = rect.width;
+	resizeStartH = rect.height;
+
+	window.addEventListener("pointermove", handleResizeMove);
+	window.addEventListener("pointerup", stopResizing);
+	window.addEventListener("pointercancel", stopResizing);
+}
+
 function handleTitleDoubleClick(event: MouseEvent): void {
 	const target = event.target as HTMLElement | null;
 	if (target?.closest("button")) return;
 	hasCustomPosition = false;
+	hasCustomSize = false;
+	isExpanded = false;
 }
 
 function handleWindowResize(): void {
-	if (hasCustomPosition && isOpen) {
-		clampCurrentPosition();
+	if (isOpen && (hasCustomPosition || hasCustomSize)) {
+		clampCurrentGeometry();
 	}
 }
 
 function minimizeTerminal(): void {
 	stopDragging();
+	stopResizing();
 	isOpen = false;
 }
 
 async function openTerminal(): Promise<void> {
 	isOpen = true;
 	await tick();
-	if (hasCustomPosition) {
-		clampCurrentPosition();
+	if (hasCustomPosition || hasCustomSize) {
+		clampCurrentGeometry();
 	}
 }
 
 async function toggleExpand(): Promise<void> {
+	hasCustomSize = false;
 	isExpanded = !isExpanded;
 	await tick();
 	if (hasCustomPosition) {
-		clampCurrentPosition();
+		clampCurrentGeometry();
 	}
 }
 
@@ -498,11 +671,13 @@ function handleSwupVisitStart(visit: SwupVisit): void {
 		const nextPath = new URL(targetUrl, window.location.origin).pathname;
 		if (!isAboutPath(nextPath)) {
 			stopDragging();
+			stopResizing();
 			activeOnPage = false;
 		}
 	} catch {
 		if (!isAboutPath(targetUrl)) {
 			stopDragging();
+			stopResizing();
 			activeOnPage = false;
 		}
 	}
@@ -606,13 +781,14 @@ function getValueToneClass(tone?: "green" | "primary"): string {
 onMount(() => {
 	mounted = true;
 	activeOnPage = isAboutPath(window.location.pathname);
-	isOpen = window.innerWidth >= 1024;
+	isOpen = false;
 	window.addEventListener("resize", handleWindowResize);
 	(window as SwupWindow).swup?.hooks?.on?.("visit:start", handleSwupVisitStart);
 });
 
 onDestroy(() => {
 	stopDragging();
+	stopResizing();
 	if (typeof window !== "undefined") {
 		window.removeEventListener("resize", handleWindowResize);
 		(window as SwupWindow).swup?.hooks?.off?.(
@@ -628,169 +804,224 @@ onDestroy(() => {
 		{#if isOpen}
 			<div
 				bind:this={windowEl}
-				class={`ops-terminal fixed z-[45] rounded-xl overflow-hidden shadow-2xl border border-white/15 transition-[width] duration-200 ${
+				class={`ops-terminal fixed z-[45] ${
 					hasCustomPosition ? "" : "bottom-3 right-3 sm:bottom-6 sm:right-6"
 				} ${
-					isExpanded
-						? "w-[min(calc(100vw-1.5rem),620px)]"
-						: "w-[min(calc(100vw-1.5rem),450px)]"
+					isDragging || isResizing
+						? ""
+						: "transition-[width,height] duration-200"
 				}`}
-				style={hasCustomPosition
-					? `left: ${posX}px; top: ${posY}px; background: var(--codeblock-bg);`
-					: "background: var(--codeblock-bg);"}
+				style={windowStyle}
 				role="dialog"
 				aria-label="yangyus8.service 悬浮终端"
 			>
-				<!-- Draggable titlebar -->
+				<div
+					class="w-full h-full flex flex-col rounded-xl overflow-hidden shadow-2xl border border-white/15"
+					style="background: var(--codeblock-bg);"
+				>
+					<!-- Draggable titlebar -->
+					<div
+						role="presentation"
+						on:pointerdown={handleTitlePointerDown}
+						on:dblclick={handleTitleDoubleClick}
+						class={`shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-zinc-300 select-none touch-none ${
+							isDragging ? "cursor-grabbing" : "cursor-grab"
+						}`}
+						style="background: var(--codeblock-topbar-bg);"
+						title="按住拖动窗口，拖边框调整大小，双击复原"
+					>
+						<div class="flex items-center gap-2 min-w-0">
+							<div class="flex items-center gap-1.5 shrink-0">
+								<button
+									type="button"
+									on:click={minimizeTerminal}
+									aria-label="收起终端"
+									title="收起"
+									class="w-3 h-3 rounded-full bg-[#ff5f56] hover:brightness-110 transition cursor-pointer"
+								></button>
+								<button
+									type="button"
+									on:click={minimizeTerminal}
+									aria-label="最小化终端"
+									title="最小化"
+									class="w-3 h-3 rounded-full bg-[#ffbd2e] hover:brightness-110 transition cursor-pointer"
+								></button>
+								<button
+									type="button"
+									on:click={() => void toggleExpand()}
+									aria-label="切换窗口大小"
+									title="切换大小"
+									class="w-3 h-3 rounded-full bg-[#27c93f] hover:brightness-110 transition cursor-pointer"
+								></button>
+							</div>
+							<span class="truncate opacity-85">yangyus8@arch — systemctl</span>
+						</div>
+						<div class="flex items-center gap-2 shrink-0">
+							<span class="hidden sm:inline text-[10px] text-zinc-400/80">
+								可拖动 · 拖边缩放
+							</span>
+							{#if hasCustomHistory}
+								<button
+									type="button"
+									on:click={() => void runCommand("reset")}
+									class="px-1.5 py-0.5 rounded text-[11px] text-zinc-300 hover:text-white bg-white/10 hover:bg-white/15 transition cursor-pointer"
+								>
+									重置
+								</button>
+							{/if}
+							<span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+								<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+								active
+							</span>
+						</div>
+					</div>
+
+					<!-- Terminal output -->
+					<div
+						bind:this={outputEl}
+						class="ops-terminal-output flex-1 min-h-0 px-4 py-3.5 text-[13px] leading-relaxed overflow-y-auto space-y-3"
+						role="log"
+						aria-live="polite"
+					>
+						{#each blocks as block (block.id)}
+							<div class="space-y-1">
+								{#each block.lines as line, idx (`${block.id}-${idx}`)}
+									{#if line.kind === "cmd"}
+										<div class="flex items-start gap-2 break-all">
+											<span class="text-[var(--primary)] font-semibold shrink-0">
+												yangyus8@arch:~$
+											</span>
+											<span class="text-zinc-100">{line.text}</span>
+										</div>
+									{:else if line.kind === "service"}
+										<div class="flex flex-wrap items-baseline gap-x-2">
+											<span class="text-emerald-400">●</span>
+											<span class="text-zinc-100 font-semibold">{line.name}</span>
+											<span class="text-zinc-400">— {line.desc}</span>
+										</div>
+									{:else if line.kind === "kv"}
+										<div class="flex items-start gap-2.5">
+											<span class="w-[5.25rem] shrink-0 text-right text-zinc-400">
+												{line.key}
+											</span>
+											<span class={`min-w-0 break-words ${getValueToneClass(line.tone)}`}>
+												{line.value}
+											</span>
+										</div>
+									{:else if line.kind === "log"}
+										<div class="text-xs leading-6 break-words">
+											<span class="text-zinc-500 mr-2">{line.prefix}</span>
+											<span class="text-zinc-300">{line.text}</span>
+										</div>
+									{:else if line.kind === "del"}
+										<div class="px-2 py-0.5 rounded bg-rose-500/12 text-rose-300 break-words">
+											{line.text}
+										</div>
+									{:else if line.kind === "ins"}
+										<div class="px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-300 break-words">
+											{line.text}
+										</div>
+									{:else if line.kind === "warn"}
+										<div class="text-amber-300 break-words">{line.text}</div>
+									{:else if line.kind === "plain"}
+										<div class="text-zinc-200 break-words">{line.text}</div>
+									{:else}
+										<div class="h-1.5"></div>
+									{/if}
+								{/each}
+							</div>
+						{/each}
+					</div>
+
+					<!-- Quick commands -->
+					<div class="shrink-0 flex flex-wrap items-center gap-1.5 px-3.5 py-2 border-t border-white/10 bg-black/15">
+						{#each QUICK_COMMANDS as cmd (cmd)}
+							<button
+								type="button"
+								on:click={() => void runCommand(cmd)}
+								class="quick-cmd-btn px-2 py-0.5 rounded text-[11px] text-zinc-300 bg-white/5 border border-white/10 transition cursor-pointer"
+							>
+								{cmd}
+							</button>
+						{/each}
+					</div>
+
+					<!-- Interactive input -->
+					<form
+						on:submit|preventDefault={handleSubmit}
+						class="shrink-0 flex items-center gap-2 px-3.5 pr-6 py-2.5 border-t border-white/10 bg-black/25 text-[13px]"
+					>
+						<span class="text-[var(--primary)] font-semibold shrink-0 select-none">
+							yangyus8@arch:~$
+						</span>
+						<input
+							bind:this={inputEl}
+							bind:value={commandInput}
+							on:keydown={handleKeydown}
+							type="text"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							aria-label="输入终端命令"
+							placeholder="help 查看命令 · Tab 补全"
+							class="w-full min-w-0 bg-transparent text-zinc-100 placeholder:text-zinc-500 outline-none border-none"
+						/>
+					</form>
+				</div>
+
+				<!-- 8-direction resize handles -->
 				<div
 					role="presentation"
-					on:pointerdown={handleTitlePointerDown}
-					on:dblclick={handleTitleDoubleClick}
-					class={`flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-zinc-300 select-none touch-none ${
-						isDragging ? "cursor-grabbing" : "cursor-grab"
-					}`}
-					style="background: var(--codeblock-topbar-bg);"
-					title="按住拖动窗口，双击回到右下角"
-				>
-					<div class="flex items-center gap-2 min-w-0">
-						<div class="flex items-center gap-1.5 shrink-0">
-							<button
-								type="button"
-								on:click={minimizeTerminal}
-								aria-label="收起终端"
-								title="收起"
-								class="w-3 h-3 rounded-full bg-[#ff5f56] hover:brightness-110 transition cursor-pointer"
-							></button>
-							<button
-								type="button"
-								on:click={minimizeTerminal}
-								aria-label="最小化终端"
-								title="最小化"
-								class="w-3 h-3 rounded-full bg-[#ffbd2e] hover:brightness-110 transition cursor-pointer"
-							></button>
-							<button
-								type="button"
-								on:click={() => void toggleExpand()}
-								aria-label="切换窗口大小"
-								title="切换宽窄"
-								class="w-3 h-3 rounded-full bg-[#27c93f] hover:brightness-110 transition cursor-pointer"
-							></button>
-						</div>
-						<span class="truncate opacity-85">yangyus8@arch — systemctl</span>
-					</div>
-					<div class="flex items-center gap-2 shrink-0">
-						<span class="hidden sm:inline text-[10px] text-zinc-400/80">
-							可拖动
-						</span>
-						{#if hasCustomHistory}
-							<button
-								type="button"
-								on:click={() => void runCommand("reset")}
-								class="px-1.5 py-0.5 rounded text-[11px] text-zinc-300 hover:text-white bg-white/10 hover:bg-white/15 transition cursor-pointer"
-							>
-								重置
-							</button>
-						{/if}
-						<span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
-							<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-							active
-						</span>
-					</div>
-				</div>
-
-				<!-- Terminal output -->
+					on:pointerdown={(e) => handleResizePointerDown(e, "n")}
+					class="absolute -top-1 left-3 right-3 h-2 cursor-ns-resize touch-none z-10"
+				></div>
 				<div
-					bind:this={outputEl}
-					class={`ops-terminal-output px-4 py-3 text-[12.5px] leading-relaxed overflow-y-auto space-y-3 ${
-						isExpanded ? "max-h-[24rem]" : "max-h-[16.5rem]"
-					}`}
-					role="log"
-					aria-live="polite"
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "s")}
+					class="absolute -bottom-1 left-3 right-3 h-2 cursor-ns-resize touch-none z-10"
+				></div>
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "w")}
+					class="absolute top-3 bottom-3 -left-1 w-2 cursor-ew-resize touch-none z-10"
+				></div>
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "e")}
+					class="absolute top-3 bottom-3 -right-1 w-2 cursor-ew-resize touch-none z-10"
+				></div>
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "nw")}
+					class="absolute -top-1 -left-1 w-3.5 h-3.5 cursor-nwse-resize touch-none z-20 flex items-start justify-start p-0.5 text-zinc-400/50 hover:text-[var(--primary)] transition-colors"
+					title="拖角调整大小"
 				>
-					{#each blocks as block (block.id)}
-						<div class="space-y-1">
-							{#each block.lines as line, idx (`${block.id}-${idx}`)}
-								{#if line.kind === "cmd"}
-									<div class="flex items-start gap-2 break-all">
-										<span class="text-[var(--primary)] font-semibold shrink-0">
-											yangyus8@arch:~$
-										</span>
-										<span class="text-zinc-100">{line.text}</span>
-									</div>
-								{:else if line.kind === "service"}
-									<div class="flex flex-wrap items-baseline gap-x-2">
-										<span class="text-emerald-400">●</span>
-										<span class="text-zinc-100 font-semibold">{line.name}</span>
-										<span class="text-zinc-400">— {line.desc}</span>
-									</div>
-								{:else if line.kind === "kv"}
-									<div class="flex items-start gap-2">
-										<span class="w-[4.8rem] shrink-0 text-right text-zinc-400">
-											{line.key}
-										</span>
-										<span class={`min-w-0 break-words ${getValueToneClass(line.tone)}`}>
-											{line.value}
-										</span>
-									</div>
-								{:else if line.kind === "log"}
-									<div class="text-xs leading-5 break-words">
-										<span class="text-zinc-500 mr-2">{line.prefix}</span>
-										<span class="text-zinc-300">{line.text}</span>
-									</div>
-								{:else if line.kind === "del"}
-									<div class="px-2 py-0.5 rounded bg-rose-500/12 text-rose-300 break-words">
-										{line.text}
-									</div>
-								{:else if line.kind === "ins"}
-									<div class="px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-300 break-words">
-										{line.text}
-									</div>
-								{:else if line.kind === "warn"}
-									<div class="text-amber-300 break-words">{line.text}</div>
-								{:else if line.kind === "plain"}
-									<div class="text-zinc-200 break-words">{line.text}</div>
-								{:else}
-									<div class="h-1"></div>
-								{/if}
-							{/each}
-						</div>
-					{/each}
+					<svg viewBox="0 0 10 10" class="w-2 h-2" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+						<path d="M1 7L7 1M1 3.5L3.5 1" stroke-linecap="round" />
+					</svg>
 				</div>
-
-				<!-- Quick commands -->
-				<div class="flex flex-wrap items-center gap-1.5 px-3 py-2 border-t border-white/10 bg-black/15">
-					{#each QUICK_COMMANDS as cmd (cmd)}
-						<button
-							type="button"
-							on:click={() => void runCommand(cmd)}
-							class="quick-cmd-btn px-2 py-0.5 rounded text-[11px] text-zinc-300 bg-white/5 border border-white/10 transition cursor-pointer"
-						>
-							{cmd}
-						</button>
-					{/each}
-				</div>
-
-				<!-- Interactive input -->
-				<form
-					on:submit|preventDefault={handleSubmit}
-					class="flex items-center gap-2 px-3 py-2 border-t border-white/10 bg-black/25 text-[12.5px]"
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "ne")}
+					class="absolute -top-1 -right-1 w-3.5 h-3.5 cursor-nesw-resize touch-none z-20"
+					title="拖角调整大小"
+				></div>
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "sw")}
+					class="absolute -bottom-1 -left-1 w-3.5 h-3.5 cursor-nesw-resize touch-none z-20"
+					title="拖角调整大小"
+				></div>
+				<div
+					role="presentation"
+					on:pointerdown={(e) => handleResizePointerDown(e, "se")}
+					class="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize touch-none z-20 flex items-end justify-end p-1 text-zinc-400/60 hover:text-[var(--primary)] transition-colors"
+					title="拖角调整大小"
 				>
-					<span class="text-[var(--primary)] font-semibold shrink-0 select-none">
-						yangyus8@arch:~$
-					</span>
-					<input
-						bind:this={inputEl}
-						bind:value={commandInput}
-						on:keydown={handleKeydown}
-						type="text"
-						autocomplete="off"
-						autocapitalize="off"
-						spellcheck="false"
-						aria-label="输入终端命令"
-						placeholder="help 查看命令 · Tab 补全"
-						class="w-full min-w-0 bg-transparent text-zinc-100 placeholder:text-zinc-500 outline-none border-none"
-					/>
-				</form>
+					<svg viewBox="0 0 10 10" class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+						<path d="M9 3L3 9M9 6.5L6.5 9" stroke-linecap="round" />
+					</svg>
+				</div>
 			</div>
 		{:else}
 			<button
