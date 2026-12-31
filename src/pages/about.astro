@@ -29,10 +29,36 @@ const totalWordsText =
 	totalWords >= 10000
 		? `${(totalWords / 10000).toFixed(1)} 万字`
 		: `${totalWords.toLocaleString("en-US")} 字`;
-const topCategories = [...categories]
-	.sort((a, b) => b.count - a.count)
+
+const sortedCategories = [...categories].sort((a, b) => b.count - a.count);
+const topCategories = sortedCategories
 	.slice(0, 3)
 	.map(({ name, count }) => ({ name, count }));
+
+const SEGMENT_COLORS = [
+	"oklch(0.68 0.14 var(--hue))",
+	"oklch(0.68 0.13 calc(var(--hue) + 55))",
+	"oklch(0.68 0.13 calc(var(--hue) + 125))",
+	"oklch(0.68 0.12 calc(var(--hue) - 55))",
+	"oklch(0.64 0.025 var(--hue))",
+];
+
+const totalCategoryPosts =
+	sortedCategories.reduce((sum, item) => sum + item.count, 0) || 1;
+const primarySegments = sortedCategories.slice(0, 4);
+const otherCount = sortedCategories
+	.slice(4)
+	.reduce((sum, item) => sum + item.count, 0);
+const rawSegments =
+	otherCount > 0
+		? [...primarySegments, { name: "其他", count: otherCount, url: "" }]
+		: primarySegments;
+const categorySegments = rawSegments.map((seg, index) => ({
+	...seg,
+	percent: Math.round((seg.count / totalCategoryPosts) * 100),
+	widthPct: ((seg.count / totalCategoryPosts) * 100).toFixed(2),
+	color: SEGMENT_COLORS[index] ?? SEGMENT_COLORS[4],
+}));
 
 const dateFormatter = new Intl.DateTimeFormat("sv-SE", {
 	timeZone: "Asia/Shanghai",
@@ -44,12 +70,11 @@ const monthDayFormatter = new Intl.DateTimeFormat("en-US", {
 });
 const latestPostDate = posts[0]?.data.published
 	? dateFormatter.format(new Date(posts[0].data.published))
-	: "";
+	: "-";
 const now = new Date();
 const buildDate = dateFormatter.format(now);
 const buildMonthDay = monthDayFormatter.format(now);
 const astroVersion = pkg.dependencies.astro.replace(/^[^0-9]*/, "");
-const topCategory = topCategories[0];
 ---
 <MainGridLayout
 	title={i18n(I18nKey.about)}
@@ -57,46 +82,122 @@ const topCategory = topCategories[0];
 >
 	<div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
 		<div class="card-base z-10 px-6 md:px-9 py-6 relative w-full">
-			<h1 class="text-3xl font-bold text-black/90 dark:text-white/90 mb-5">About</h1>
-			<div class="mb-5">
-				<OpsTerminal
-					client:load
-					{postCount}
-					{totalWordsText}
-					{topCategories}
-					{latestPostDate}
-					{buildDate}
-					{buildMonthDay}
-					{astroVersion}
-				/>
+			<div class="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+				<h1 class="text-3xl font-bold text-black/90 dark:text-white/90">About</h1>
+				<span class="text-xs font-mono text-black/45 dark:text-white/45">
+					yangyus8.service · active
+				</span>
 			</div>
-			<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-7 text-xs">
-				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
-					<div class="text-black/45 dark:text-white/45 mb-0.5">公开笔记</div>
-					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{postCount} 篇</div>
+
+			<!-- Site Telemetry Card -->
+			<section
+				class="rounded-2xl border border-[var(--line-divider)] bg-[var(--license-block-bg)] p-4 md:p-5 mb-7"
+				aria-label="站点构建与内容统计"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2.5">
+					<div class="flex items-center gap-2 text-xs font-mono min-w-0">
+						<span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+							<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
+							<span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+						</span>
+						<span class="font-semibold text-black/80 dark:text-white/85 truncate">
+							blog.yangyus8.top
+						</span>
+						<span class="text-black/40 dark:text-white/40 whitespace-nowrap">
+							· build {buildDate}
+						</span>
+					</div>
+					<span class="bg-[var(--btn-regular-bg)] text-[var(--btn-content)] px-2.5 py-1 rounded-full text-[11px] font-mono whitespace-nowrap">
+						Astro {astroVersion} · Tailwind v4
+					</span>
 				</div>
-				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
-					<div class="text-black/45 dark:text-white/45 mb-0.5">累计字数</div>
-					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{totalWordsText}</div>
-				</div>
-				<div
-					class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)] min-w-0"
-					title={topCategory ? `${topCategory.name}（${topCategory.count} 篇）` : ""}
-				>
-					<div class="text-black/45 dark:text-white/45 mb-0.5">高频主题</div>
-					<div class="text-sm font-semibold text-black/85 dark:text-white/85 truncate">
-						{topCategory ? topCategory.name : "-"}
+
+				<div class="grid grid-cols-3 divide-x divide-[var(--line-divider)] py-3.5 my-3.5 border-y border-[var(--line-divider)]">
+					<div class="pr-3">
+						<div class="text-lg sm:text-xl font-bold font-mono tabular-nums text-black/90 dark:text-white/90 whitespace-nowrap">
+							{postCount}
+						</div>
+						<div class="text-[11px] text-black/45 dark:text-white/45 mt-0.5">
+							公开笔记
+						</div>
+					</div>
+					<div class="px-3">
+						<div class="text-lg sm:text-xl font-bold font-mono tabular-nums text-black/90 dark:text-white/90 whitespace-nowrap">
+							{totalWordsText}
+						</div>
+						<div class="text-[11px] text-black/45 dark:text-white/45 mt-0.5">
+							累计字数
+						</div>
+					</div>
+					<div class="pl-3">
+						<div class="text-sm sm:text-lg font-bold font-mono tabular-nums text-black/90 dark:text-white/90 whitespace-nowrap">
+							{latestPostDate}
+						</div>
+						<div class="text-[11px] text-black/45 dark:text-white/45 mt-0.5">
+							最近更新
+						</div>
 					</div>
 				</div>
-				<div class="rounded-xl px-3.5 py-2.5 bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--line-divider)]">
-					<div class="text-black/45 dark:text-white/45 mb-0.5">最近构建</div>
-					<div class="text-sm font-semibold text-black/85 dark:text-white/85">{buildDate}</div>
-					<div class="text-[11px] text-black/40 dark:text-white/40 mt-0.5">Astro {astroVersion}</div>
+
+				<div>
+					<div class="h-2 w-full rounded-full overflow-hidden flex gap-0.5 mb-3 bg-black/5 dark:bg-white/5">
+						{categorySegments.map((seg) => (
+							<span
+								class="h-full first:rounded-l-full last:rounded-r-full transition-opacity hover:opacity-85"
+								style={`width: ${seg.widthPct}%; background: ${seg.color};`}
+								title={`${seg.name}：${seg.count} 篇（${seg.percent}%）`}
+							></span>
+						))}
+					</div>
+					<div class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+						{categorySegments.map((seg) =>
+							seg.url ? (
+								<a
+									href={seg.url}
+									class="inline-flex items-center gap-1.5 text-black/70 dark:text-white/70 hover:text-[var(--primary)] dark:hover:text-[var(--primary)] transition"
+								>
+									<span
+										class="w-2 h-2 rounded-full shrink-0"
+										style={`background: ${seg.color};`}
+										aria-hidden="true"
+									></span>
+									<span>{seg.name}</span>
+									<span class="font-mono tabular-nums text-[11px] text-black/45 dark:text-white/45">
+										{seg.count} 篇 · {seg.percent}%
+									</span>
+								</a>
+							) : (
+								<span class="inline-flex items-center gap-1.5 text-black/60 dark:text-white/60">
+									<span
+										class="w-2 h-2 rounded-full shrink-0"
+										style={`background: ${seg.color};`}
+										aria-hidden="true"
+									></span>
+									<span>{seg.name}</span>
+									<span class="font-mono tabular-nums text-[11px] text-black/45 dark:text-white/45">
+										{seg.count} 篇 · {seg.percent}%
+									</span>
+								</span>
+							),
+						)}
+					</div>
 				</div>
-			</div>
+			</section>
+
 			<Markdown class="mt-2">
 				<Content />
 			</Markdown>
 		</div>
 	</div>
+
+	<OpsTerminal
+		client:load
+		{postCount}
+		{totalWordsText}
+		{topCategories}
+		{latestPostDate}
+		{buildDate}
+		{buildMonthDay}
+		{astroVersion}
+	/>
 </MainGridLayout>
